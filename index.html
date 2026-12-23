@@ -526,14 +526,14 @@ const KEYS = [...'abcdefghijklmnopqrstuvwxyz'].map((c, i) => [4 + i, c.toUpperCa
   [[0x28, 'Enter'], [0x29, 'Esc'], [0x2A, 'Backspace'], [0x2B, 'Tab'], [0x2C, 'Space'], [0x2D, '-'], [0x2E, '='], [0x2F, '['], [0x30, ']'], [0x31, '\\'], [0x33, ';'], [0x34, "'"], [0x35, '`'], [0x36, ','], [0x37, '.'], [0x38, '/'], [0x39, 'Caps Lock']],
   Array.from({ length: 12 }, (_, i) => [0x3A + i, 'F' + (i + 1)]), Array.from({ length: 12 }, (_, i) => [0x68 + i, 'F' + (i + 13)]),
   [[0x46, 'Print Screen'], [0x47, 'Scroll Lock'], [0x48, 'Pause'], [0x49, 'Insert'], [0x4A, 'Home'], [0x4B, 'Page Up'], [0x4C, 'Delete'], [0x4D, 'End'], [0x4E, 'Page Down'], [0x4F, 'Right'], [0x50, 'Left'], [0x51, 'Down'], [0x52, 'Up'], [0x53, 'Num Lock'], [0x54, 'Num /'], [0x55, 'Num *'], [0x56, 'Num -'], [0x57, 'Num +'], [0x58, 'Num Enter']],
-  Array.from({ length: 10 }, (_, i) => [0x59 + i, 'Num ' + (i + 1) % 10]), [[0x63, 'Num .'], [0x65, 'Menu'], [0, 'No key, modifiers only']]);
+  Array.from({ length: 10 }, (_, i) => [0x59 + i, 'Num ' + (i + 1) % 10]), [[0x63, 'Num .'], [0x65, 'Menu'], [0, 'No key, modifiers only']], ['Ctrl', 'Shift', 'Alt', 'Win', 'Right Ctrl', 'Right Shift', 'Right Alt', 'Right Win'].map((n, i) => [0xE0 + i, n + ' key']));
 const KN = Object.fromEntries(KEYS), CODE = {};
 KEYS.forEach(([u, n]) => { if (/^[A-Z]$/.test(n)) CODE['Key' + n] = u; else if (/^\d$/.test(n)) CODE['Digit' + n] = u; else if (/^F\d+$/.test(n)) CODE[n] = u; else if (/^Num \d$/.test(n)) CODE['Numpad' + n[4]] = u; });
 Object.assign(CODE, { Enter: 0x28, Escape: 0x29, Backspace: 0x2A, Tab: 0x2B, Space: 0x2C, Minus: 0x2D, Equal: 0x2E, BracketLeft: 0x2F, BracketRight: 0x30, Backslash: 0x31, Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38, CapsLock: 0x39, PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48, Insert: 0x49, Home: 0x4A, PageUp: 0x4B, Delete: 0x4C, End: 0x4D, PageDown: 0x4E, ArrowRight: 0x4F, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52, NumLock: 0x53, NumpadDivide: 0x54, NumpadMultiply: 0x55, NumpadSubtract: 0x56, NumpadAdd: 0x57, NumpadEnter: 0x58, NumpadDecimal: 0x63, ContextMenu: 0x65 });
 const MODS = [[1, 'Ctrl'], [2, 'Shift'], [4, 'Alt'], [8, 'Win']], RMODS = [[16, 'Right Ctrl'], [32, 'Right Shift'], [64, 'Right Alt'], [128, 'Right Win']];
 const MEDIA = [[0xCD, 'Play or pause'], [0xB5, 'Next track'], [0xB6, 'Previous track'], [0xB7, 'Stop'], [0xE2, 'Mute'], [0xE9, 'Volume up'], [0xEA, 'Volume down'], [0x192, 'Calculator'], [0x18A, 'Mail'], [0x223, 'Browser home'], [0x221, 'Search']];
 const CLICK = ['Left click', 'Right click', 'Middle click', 'Back', 'Forward'];
-const combo = (m, u) => [...MODS, ...RMODS].filter(x => m & x[0]).map(x => x[1]).concat(u || !m ? [KN[u] ?? 'Key ' + u] : []).join(' + ');
+const combo = (m, u) => [...MODS, ...RMODS].filter(x => m & x[0]).map(x => x[1]).concat((u || !m) && !(u >= 0xE0 && m >> u - 0xE0 & 1) ? [KN[u] ?? 'Key ' + u] : []).join(' + ');
 const media = u => MEDIA.find(x => x[0] === u)?.[1] ?? 'Media key ' + u.toString(16);
 const kind = s => { if (!s.b) return 'macro'; const [a, c] = s.b; return a === 0 ? 'macro' : a === 0xFF ? 'unset' : a === 0x80 && c === 2 ? 'key' : a === 0x80 && c === 3 ? 'media' : a === 0x80 && c === 1 ? 'mouse' : (a === 0x80 || a === 0x90) && c === 0 ? 'off' : a === 0x90 && (c === 0x0B || c === 0x0D) ? 'special' : 'other'; };
 function stepName(s) { return s.t === 'text' ? `types ${[...s.v].length} character${[...s.v].length === 1 ? '' : 's'}` : s.t === 'tap' ? combo(s.m, s.u) : s.t === 'down' ? 'hold ' + combo(s.m, s.u) : s.t === 'up' ? 'let go ' + combo(s.m, s.u) : s.t === 'pause' ? '' : s.t === 'click' ? CLICK[s.bit] ?? 'click' : s.t === 'media' ? media(s.u) : s.t === 'wheel' ? 'scroll' : s.t === 'release' ? 'on release:' : 'other step'; }
@@ -584,6 +584,8 @@ function edit() {
   else h += '<p>This action was set by other software. It stays as it is until you pick another one.</p>';
   $('edit').innerHTML = h; $('play').disabled = !(k === 'macro' && s.macro);
 }
+const SPEEDS = [['10', 'Fast'], ['3', 'Very fast'], ['0', 'Fastest, no waits'], ['25', 'Medium'], ['50', 'Slow, as G HUB'], ['custom', 'Custom']];
+const speedOf = m => m.hold === m.gap && SPEEDS.some(x => x[0] === String(m.gap)) ? String(m.gap) : 'custom';
 const STEP = { text: 'Type text', tap: 'Press', down: 'Hold down', up: 'Let go', pause: 'Wait', click: 'Click', media: 'Media key', wheel: 'Scroll', release: 'On release', raw: 'Other' };
 function macroHtml(m) {
   const row = (s, i) => {
@@ -600,8 +602,9 @@ function macroHtml(m) {
   };
   return `<ol class="steps">${m.steps.map(row).join('')}</ol>
 <div class="row">${[['text', 'Text'], ['tab', 'Tab'], ['enter', 'Enter'], ['tap', 'Other key'], ['pause', 'Wait']].map(([a, n]) => `<button data-add="${a}">+ ${n}</button>`).join('')}<select id="more" aria-label="Add another kind of step"><option value="">More steps</option><option value="down">Hold a key down</option><option value="up">Let go of a key</option><option value="click">Mouse click</option><option value="wheel">Scroll</option><option value="media">Media key</option><option value="release">Run the rest on release</option></select></div>
-<div class="row"><label class="f">Runs<select data-f="mode">${opt([['once', 'Once per press'], ['repeat', 'Again and again while held']], m.mode)}</select></label><label class="f">Hold each key (ms)<input type="number" min="0" max="1000" data-f="hold" value="${m.hold}"></label><label class="f">Wait between keys (ms)<input type="number" min="0" max="1000" data-f="gap" value="${m.gap}"></label></div>
-<p class="soft">50 and 50 is what G HUB uses. Lower is faster, but remote desktops can drop letters. Text assumes a US layout in Windows and Caps Lock off.</p>
+<div class="row"><label class="f">Runs<select data-f="mode">${opt([['once', 'Once per press'], ['repeat', 'Again and again while held']], m.mode)}</select></label><label class="f">Typing speed<select data-f="speed" id="speed">${opt(SPEEDS, speedOf(m))}</select></label><label class="f">Hold each key (ms)<input type="number" min="0" max="1000" data-f="hold" value="${m.hold}"></label><label class="f">Wait between keys (ms)<input type="number" min="0" max="1000" data-f="gap" value="${m.gap}"></label></div>
+<div class="row"><button data-a="speedall">Use this speed for all text macros on M${P}</button></div>
+<p class="soft">If letters go missing, pick a slower speed. Remote desktops often need one. Text assumes a US layout in Windows and Caps Lock off.</p>
 <p><strong>Text is stored unencrypted.</strong> Anyone who presses the key, or reads the keyboard with an app like this, can get it.</p>`;
 }
 function foot() {
@@ -628,7 +631,7 @@ function memory() {
 const TAP = u => ({ t: 'tap', m: 0, u });
 const NEW = { text: () => ({ t: 'text', v: '' }), tab: () => TAP(0x2B), enter: () => TAP(0x28), tap: () => TAP(4), pause: () => ({ t: 'pause', ms: 250 }), down: () => ({ t: 'down', m: 1, u: 0 }), up: () => ({ t: 'up', m: 1, u: 0 }), click: () => ({ t: 'click', bit: 0 }), wheel: () => ({ t: 'wheel', n: -1 }), media: () => ({ t: 'media', u: 0xCD }), release: () => ({ t: 'release' }) };
 const show = s => (shown.add(s), s);
-const twoFields = (a = '', b = '') => ({ b: null, macro: { steps: [show({ t: 'text', v: a }), TAP(0x2B), { t: 'text', v: b }, TAP(0x28)], hold: 50, gap: 50, mode: 'once' } });
+const twoFields = (a = '', b = '') => ({ b: null, macro: { steps: [show({ t: 'text', v: a }), TAP(0x2B), { t: 'text', v: b }, TAP(0x28)], hold: 10, gap: 10, mode: 'once' } });
 const B = (...x) => ({ b: Uint8Array.from(x) });
 const DEFAULTS = { macro: () => twoFields(), key: () => B(0x80, 2, 1, 6), media: () => B(0x80, 3, 0, 0xCD), mouse: () => B(0x80, 1, 0, 1), special: () => B(0x90, 0x0B, 0, 0), off: () => B(0x80, 0, 0, 0) };
 function ask(title, text, buttons) {
@@ -691,6 +694,12 @@ $('edit').onclick = e => {
     case 'del': steps.splice(i, 1); touch(); break;
     case 'up': steps.splice(i - 1, 0, steps.splice(i, 1)[0]); touch(); break;
     case 'dn': steps.splice(i + 1, 0, steps.splice(i, 1)[0]); touch(); break;
+    case 'speedall': {
+      // Leaves macros from other software alone: their waits are steps of their own.
+      let n = 0; const { hold, gap } = s.macro;
+      for (const x of [...prof().base, ...prof().shift]) if (kind(x) === 'macro' && x.macro?.steps.some(y => y.t === 'text') && !x.macro.steps.some(y => ['down', 'up', 'raw'].includes(y.t)) && (x.macro.hold !== hold || x.macro.gap !== gap)) { x.macro.hold = hold; x.macro.gap = gap; x.b = null; prof().dirty = true; n++; }
+      draw(); return say(n ? `Changed ${n} macro${n > 1 ? 's' : ''}. Choose Save to M${P} to keep the new speed.` : 'All text macros already use this speed.');
+    }
     case 'catch': return grab(b, i);
     default: return;
   }
@@ -719,7 +728,8 @@ $('edit').oninput = e => {
     case 'bit': st.bit = +x.value; touch(); break;
     case 'mu': st.u = +x.value; touch(); break;
     case 'mode': s.macro.mode = x.value; touch(); break;
-    case 'hold': case 'gap': s.macro[f] = num(0, 1000); touch(); break;
+    case 'hold': case 'gap': s.macro[f] = num(0, 1000); touch(); $('speed').value = speedOf(s.macro); break;
+    case 'speed': if (x.value !== 'custom') { s.macro.hold = s.macro.gap = +x.value; touch(); draw(); } return;
     case 'media': set(B(0x80, 3, ...w16(+x.value))); break;
     case 'mouse': set(B(0x80, 1, ...w16(+x.value))); break;
     case 'special': set(x.value === 'g' ? B(0x90, 0x0B, 0, 0) : B(0x90, 0x0D, 0xFF, +x.value)); break;
@@ -728,9 +738,13 @@ $('edit').oninput = e => {
   caps(); foot();
 };
 $('save').onclick = async () => {
-  for (const s of [...prof().base, ...prof().shift]) if (!s.b) {
-    if (s.macro.steps.some(x => x.t === 'text' && !x.v)) return say('A text step is empty. Fill it in or remove it.', true);
-    try { compile(s.macro); } catch (e) { return say(e.message, true); }
+  // Name the key at fault and open it: it may not be the one on screen.
+  for (const l of ['base', 'shift']) for (const [k, s] of prof()[l].entries()) if (!s.b) {
+    let why = '';
+    if (!s.macro.steps.length) why = 'has no steps. Add one, or pick another action for this key.';
+    else if (s.macro.steps.some(x => x.t === 'text' && !x.v)) why = 'has an empty text step. Fill it in, remove it, or pick another action for this key.';
+    else try { compile(s.macro); } catch (e) { why = 'can\'t be saved. ' + e.message; }
+    if (why) { L = l; K = k; view = 'keys'; draw(); return say(`Not saved yet: ${kb.keyNames[k]}${l === 'shift' ? ' with G-Shift' : ''} ${why}`, true); }
   }
   if (!backedUp) {
     const a = await ask('Back up the keyboard first?', 'This is the first save since you connected. A backup lets you put the keyboard back as it is now.', [['backup', 'Download backup and save', true], ['go', 'Save without backup'], ['', 'Cancel']]);
