@@ -224,6 +224,32 @@ function pack(macros, free, size) {
   try { return run(false); } catch { return run(true); }
 }
 
+// ---- Names ----
+// The keyboard has no place for names, so they go in spare blocks that nothing points to: "KNAM", a version, then per name
+// its slot, the CRC of the action it was given to, its length and its UTF-8 text. FF ends the list.
+// The CRC drops a name when other software has changed the key since.
+const NAMES = [0x4B, 0x4E, 0x41, 0x4D, 1];
+const isNames = d => !!d && crcOk(d) && NAMES.every((x, i) => d[i] === x);
+const slotId = (p, layer, k) => p - 1 << 5 | (layer === 'shift' ? 16 : 0) | k;
+const signature = s => crc(s.macro ? bodyOf(compile(s.macro)) : s.b);
+function packNames(list, size) {
+  const blocks = []; let d, at = size;
+  for (const { id, sig, name } of list) {
+    const text = new TextEncoder().encode(name), entry = [id, ...w16(sig), text.length, ...text];
+    if (at + entry.length > size - 3) { d = new Uint8Array(size).fill(0xFF); d.set(NAMES); blocks.push(d); at = NAMES.length; }
+    d.set(entry, at); at += entry.length;
+  }
+  return blocks.map(seal);
+}
+function unpackNames(d) {
+  const list = [];
+  for (let at = NAMES.length; at + 4 < d.length - 2 && d[at] !== 0xFF;) {
+    const len = d[at + 3]; if (at + 4 + len > d.length - 2) break;
+    list.push({ id: d[at], sig: d[at + 1] << 8 | d[at + 2], name: new TextDecoder().decode(d.slice(at + 4, at + 4 + len)) }); at += 4 + len;
+  }
+  return list;
+}
+
 // ---- Transport ----
 class HidppError extends Error { constructor(code, what) { super(`The keyboard refused ${what} (error ${code})`); this.code = code; } }
 class TimeoutError extends Error {}
@@ -352,12 +378,27 @@ class Keyboard {
       const ready = this.isReady(p), bytes = ready ? this.sectors.get(p) : this.rom.get(p), s = this.slots(bytes);
       return { p, ready, bytes, dirty: false, base: s.base.map(look), shift: s.shift.map(look) };
     });
+    for (const s of this.nameBlocks()) for (const { id, sig, name } of unpackNames(this.sectors.get(s))) {
+      const slot = this.profiles[id >> 5]?.[id & 16 ? 'shift' : 'base'][id & 15];
+      if (slot && !slot.name && signature(slot) === sig) slot.name = name;
+    }
   }
   factory(p, layer, k) { return layer === 'base' ? { b: this.rom.get(p).slice(BASE + 4 * k, BASE + 4 * k + 4) } : { b: Uint8Array.of(255, 255, 255, 255) }; }
 
+  nameBlocks() { return [...this.sectors.keys()].filter(s => s > 3 && isNames(this.sectors.get(s))); }
+  nameList(profiles) {
+    return profiles.flatMap(x => ['base', 'shift'].flatMap(l => x[l].map((s, k) => s.name && { id: slotId(x.p, l, k), sig: signature(s), name: s.name }).filter(Boolean)));
+  }
+  async writeNames(list) {
+    const blocks = packNames(list, this.info.size), have = this.nameBlocks(), room = [...have, ...this.free().reverse()];
+    if (blocks.length > room.length) throw new Error('The keys were saved, but there is no space left for the names.');
+    for (let i = 0; i < blocks.length; i++) if (!same(blocks[i], this.sectors.get(room[i]))) await this.write(room[i], blocks[i]);
+    for (const s of have.slice(blocks.length)) await this.write(s, seal(new Uint8Array(this.info.size).fill(0xFF)));
+  }
+
   // Sectors nothing points to: not the directory, not a profile, not a macro any profile uses in either layer.
   used() {
-    const used = new Set([0, 1, 2, 3, this.running]);
+    const used = new Set([0, 1, 2, 3, this.running, ...this.nameBlocks()]);
     for (const e of this.directory()) used.add(e.sector);
     for (const p of [...used]) {
       const d = p && this.sectors.get(p);
@@ -416,10 +457,15 @@ class Keyboard {
       if (!ids.has(id)) { ids.set(id, bodies.length); bodies.push(ops); }
       s.id = ids.get(id);
     }
-    pack(bodies, this.free(), this.info.size); // too big: say so before touching anything
+    // Keep room for the names, so a full keyboard is reported before anything is touched.
+    const room = () => {
+      const free = this.free(), extra = packNames(this.nameList(this.profiles), this.info.size).length - this.nameBlocks().length;
+      return extra > 0 ? free.slice(0, Math.max(0, free.length - extra)) : free;
+    };
+    pack(bodies, room(), this.info.size);
     await this.check(x => progress(x * .5, 'Checking the keyboard'));
     if (!this.isReady(p)) { progress(.5, 'Setting up onboard memory'); await this.initialise(); }
-    const { sectors, at } = pack(bodies, this.free(), this.info.size);
+    const { sectors, at } = pack(bodies, room(), this.info.size);
     let n = 0;
     for (const [s, d] of sectors) { progress(.5 + .35 * n++ / sectors.size, 'Writing macros'); await this.write(s, d); }
     progress(.88, 'Writing the profile');
@@ -432,7 +478,12 @@ class Keyboard {
       else if ((unset(shift[k]) || isShift(shift[k])) && !unset(base[k])) shift[k] = base[k];
     }
     for (let k = 0; k < SLOTS; k++) { put(BASE + 4 * k, base[k]); put(SHIFT + 4 * k, shift[k]); }
-    await this.write(p, seal(bytes));
+    if (!same(seal(bytes), this.sectors.get(p))) await this.write(p, bytes);
+    progress(.93, 'Writing the names');
+    const edited = this.profiles; this.load();
+    for (const l of ['base', 'shift']) this.profiles[p - 1][l].forEach((s, k) => s.name = edited[p - 1][l][k].name);
+    const names = this.nameList(this.profiles); this.profiles = edited;
+    await this.writeNames(names);
     progress(.97, 'Loading the profile');
     await this.reload(p);
     const kept = this.profiles; this.load();
@@ -547,8 +598,9 @@ function describe(s) {
     default: return 'Other action ' + hex(s.b, ' ');
   }
 }
+const isTab = s => s?.t === 'tap' && s.u === 0x2B && !(s.m & ~2);
 const prof = () => kb.profiles[P - 1], slot = () => prof()[L][K];
-function set(s) { prof()[L][K] = s; prof().dirty = true; }
+function set(s, keepName = true) { if (keepName && slot().name) s.name = slot().name; prof()[L][K] = s; prof().dirty = true; }
 function touch() { const s = slot(); s.b = null; s.broken = false; prof().dirty = true; }
 const say = (t, bad) => { $('note').hidden = !t; $('note').className = 'note' + (bad ? ' bad' : ''); $('note').textContent = t || ''; };
 
@@ -563,7 +615,7 @@ function draw() {
   caps(); edit(); foot(); if (view === 'memory') memory();
 }
 function caps() {
-  $('caps').innerHTML = kb.keyNames.map((n, k) => `<button class="cap" data-k="${k}" aria-pressed="${k === K}"><b>${n}</b><span>${esc(describe(prof()[L][k]))}</span></button>`).join('');
+  $('caps').innerHTML = kb.keyNames.map((n, k) => `<button class="cap" data-k="${k}" aria-pressed="${k === K}"><b>${n}</b><span>${prof()[L][k].name ? `<strong>${esc(prof()[L][k].name)}</strong><br>` : ''}${esc(describe(prof()[L][k]))}</span></button>`).join('');
   const g = prof().base.some(s => s.b?.[0] === 0x90 && s.b[1] === 0x0B); if (!g && L === 'shift') { L = 'base'; return caps(); }
   $('layer').hidden = !g; $('layer').innerHTML = `<button data-l="base" aria-pressed="${L === 'base'}">Normal</button><button data-l="shift" aria-pressed="${L === 'shift'}">With G-Shift</button>`;
 }
@@ -572,6 +624,7 @@ const keyPick = (m, u, i) => `<select data-f="u" data-i="${i}" aria-label="Key">
 const KINDS = [['macro', 'Text and keys'], ['key', 'One key or shortcut'], ['media', 'Media'], ['mouse', 'Mouse'], ['special', 'Special'], ['off', 'Off']];
 function edit() {
   const s = slot(), k = kind(s); let h = `<h2>${kb.keyNames[K]} on M${P}${L === 'shift' ? ' with G-Shift' : ''}</h2>`;
+  h += `<label class="f" style="max-width:340px;margin-top:12px">Name (optional)<input type="text" id="name" data-f="name" maxlength="20" value="${esc(s.name || '')}" placeholder="For example, Email sign-off" autocomplete="off"></label>`;
   h += `<div class="kinds">${KINDS.map(([a, n]) => `<button data-kind="${a}" aria-pressed="${a === k}">${n}</button>`).join('')}<button class="plain" data-a="factory">${L === 'base' ? 'Factory default' : 'Same as without G-Shift'}</button></div>`;
   if (k === 'macro' && s.macro) h += macroHtml(s.macro);
   else if (k === 'macro') h += '<p>This key holds a macro with steps this app does not know. It stays as it is until you pick another action.</p>';
@@ -586,6 +639,13 @@ function edit() {
 }
 const SPEEDS = [['10', 'Fast'], ['3', 'Very fast'], ['0', 'Fastest, no waits'], ['25', 'Medium'], ['50', 'Slow, as G HUB'], ['custom', 'Custom']];
 const speedOf = m => m.hold === m.gap && SPEEDS.some(x => x[0] === String(m.gap)) ? String(m.gap) : 'custom';
+// The wait after Tab is an ordinary Wait step, so the keyboard plays it and the app reads it back.
+const tabWait = m => { const i = m.steps.findIndex(isTab), n = m.steps[i + 1]; return i >= 0 && n?.t === 'pause' ? n.ms : 0; };
+function setTabWait(m, ms) {
+  for (let i = m.steps.length - 1; i >= 0; i--) if (isTab(m.steps[i])) {
+    const old = m.steps[i + 1]?.t === 'pause' ? 1 : 0; m.steps.splice(i + 1, old, ...(ms ? [{ t: 'pause', ms }] : []));
+  }
+}
 const STEP = { text: 'Type text', tap: 'Press', down: 'Hold down', up: 'Let go', pause: 'Wait', click: 'Click', media: 'Media key', wheel: 'Scroll', release: 'On release', raw: 'Other' };
 function macroHtml(m) {
   const row = (s, i) => {
@@ -603,9 +663,9 @@ function macroHtml(m) {
   return `<ol class="steps">${m.steps.map(row).join('')}</ol>
 <div class="row">${[['text', 'Text'], ['tab', 'Tab'], ['enter', 'Enter'], ['tap', 'Other key'], ['pause', 'Wait']].map(([a, n]) => `<button data-add="${a}">+ ${n}</button>`).join('')}<select id="more" aria-label="Add another kind of step"><option value="">More steps</option><option value="down">Hold a key down</option><option value="up">Let go of a key</option><option value="click">Mouse click</option><option value="wheel">Scroll</option><option value="media">Media key</option><option value="release">Run the rest on release</option></select></div>
 <div class="row"><label class="f">Runs<select data-f="mode">${opt([['once', 'Once per press'], ['repeat', 'Again and again while held']], m.mode)}</select></label><label class="f">Typing speed<select data-f="speed" id="speed">${opt(SPEEDS, speedOf(m))}</select></label><label class="f">Hold each key (ms)<input type="number" min="0" max="1000" data-f="hold" value="${m.hold}"></label><label class="f">Wait between keys (ms)<input type="number" min="0" max="1000" data-f="gap" value="${m.gap}"></label></div>
-<div class="row"><button data-a="speedall">Use this speed for all text macros on M${P}</button></div>
+${m.steps.some(isTab) ? `<div class="row"><label class="f">Wait after each Tab (ms)<input type="number" min="0" max="60000" step="50" id="tabwait" data-f="tabwait" value="${tabWait(m)}"></label><span class="soft" style="flex:1 1 260px">Gives the next box time to become active. Try 500 or more on slow screens.</span></div>` : ''}<div class="row"><button data-a="speedall">Use this speed for all text macros on M${P}</button></div>
 <p class="soft">If letters go missing, pick a slower speed. Remote desktops often need one. Text assumes a US layout in Windows and Caps Lock off.</p>
-<p><strong>Text is stored unencrypted.</strong> Anyone who presses the key, or reads the keyboard with an app like this, can get it.</p>`;
+<p><strong>Text is stored unencrypted.</strong> Anyone who presses the key, or reads the keyboard with an app like this, can get it. The name is stored the same way, so keep secrets out of it.</p>`;
 }
 function foot() {
   const s = slot(); let t = '';
@@ -615,7 +675,7 @@ function foot() {
 }
 function memory() {
   const used = kb.used(), blocks = [...kb.sectors], d = kb.sectors.get(block);
-  const what = s => s === 0 ? ['u', 'Directory'] : s < 4 ? ['u', `Profile M${s}`] : used.has(s) ? ['u', 'Macros'] : isBlank(kb.sectors.get(s)) ? ['', 'Free'] : ['o', 'Old macro'];
+  const what = s => s === 0 ? ['u', 'Directory'] : s < 4 ? ['u', `Profile M${s}`] : isNames(kb.sectors.get(s)) ? ['u', 'Names'] : used.has(s) ? ['u', 'Macros'] : isBlank(kb.sectors.get(s)) ? ['', 'Free'] : ['o', 'Old macro'];
   const lines = []; for (let o = 0; o < d.length; o += 16) lines.push(o.toString(16).padStart(2, '0').toUpperCase() + '  ' + [...d.slice(o, o + 16)].map((x, j) => { const a = o + j, h = hex([x]); return block > 0 && block < 4 ? (a >= 0x20 && a < 0x40 || a >= 0x60 && a < 0xA0) ? `<i>${h}</i>` : a >= 0xD0 && a < 0xFC ? `<u>${h}</u>` : h : h; }).join(' '));
   const old = kb.leftovers().length;
   $('memory').innerHTML = `<h2>Memory map</h2><p>${blocks.length} blocks of ${kb.info.size} bytes. Each ends in a two-byte checksum.</p>
@@ -631,7 +691,7 @@ function memory() {
 const TAP = u => ({ t: 'tap', m: 0, u });
 const NEW = { text: () => ({ t: 'text', v: '' }), tab: () => TAP(0x2B), enter: () => TAP(0x28), tap: () => TAP(4), pause: () => ({ t: 'pause', ms: 250 }), down: () => ({ t: 'down', m: 1, u: 0 }), up: () => ({ t: 'up', m: 1, u: 0 }), click: () => ({ t: 'click', bit: 0 }), wheel: () => ({ t: 'wheel', n: -1 }), media: () => ({ t: 'media', u: 0xCD }), release: () => ({ t: 'release' }) };
 const show = s => (shown.add(s), s);
-const twoFields = (a = '', b = '') => ({ b: null, macro: { steps: [show({ t: 'text', v: a }), TAP(0x2B), { t: 'text', v: b }, TAP(0x28)], hold: 10, gap: 10, mode: 'once' } });
+const twoFields = (a = '', b = '') => ({ b: null, macro: { steps: [show({ t: 'text', v: a }), TAP(0x2B), { t: 'pause', ms: 300 }, { t: 'text', v: b }, TAP(0x28)], hold: 10, gap: 10, mode: 'once' } });
 const B = (...x) => ({ b: Uint8Array.from(x) });
 const DEFAULTS = { macro: () => twoFields(), key: () => B(0x80, 2, 1, 6), media: () => B(0x80, 3, 0, 0xCD), mouse: () => B(0x80, 1, 0, 1), special: () => B(0x90, 0x0B, 0, 0), off: () => B(0x80, 0, 0, 0) };
 function ask(title, text, buttons) {
@@ -687,9 +747,9 @@ $('layer').onclick = e => { if (e.target.dataset.l) { L = e.target.dataset.l; dr
 $('edit').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const s = slot(), i = +b.dataset.i, steps = s.macro?.steps;
   if (b.dataset.kind) { if (b.dataset.kind !== kind(s)) set(DEFAULTS[b.dataset.kind]()); }
-  else if (b.dataset.add) { steps.push(b.dataset.add === 'text' ? show(NEW.text()) : NEW[b.dataset.add]()); touch(); }
+  else if (b.dataset.add) { const w = steps.some(isTab) ? tabWait(s.macro) : 300; steps.push(b.dataset.add === 'text' ? show(NEW.text()) : NEW[b.dataset.add]()); if (b.dataset.add === 'tab' && w) steps.push({ t: 'pause', ms: w }); touch(); }
   else switch (b.dataset.a) {
-    case 'factory': set(kb.factory(P, L, K)); break;
+    case 'factory': set(kb.factory(P, L, K), false); break;
     case 'show': shown.has(steps[i]) ? shown.delete(steps[i]) : shown.add(steps[i]); break;
     case 'del': steps.splice(i, 1); touch(); break;
     case 'up': steps.splice(i - 1, 0, steps.splice(i, 1)[0]); touch(); break;
@@ -720,6 +780,8 @@ $('edit').oninput = e => {
   if (x.id === 'more') { if (x.value) { s.macro.steps.push(NEW[x.value]()); touch(); draw(); } return; }
   const num = (lo, hi) => Math.max(lo, Math.min(hi, Math.round(+x.value) || 0));
   switch (f) {
+    case 'name': s.name = x.value.trim() || undefined; prof().dirty = true; break;
+    case 'tabwait': { setTabWait(s.macro, num(0, 60000)); touch(); caps(); foot(); return; }
     case 'v': st.v = x.value; { const bad = untypable(st.v); x.setCustomValidity(bad.length ? `Can't type ${bad.join(' ')}` : ''); } touch(); break;
     case 'u': putKey(i, i < 0 ? s.b[2] : st.m, +x.value); break;
     case 'm': { const m = i < 0 ? s.b[2] : st.m, v = +x.value; putKey(i, x.checked ? m | v : m & ~v, i < 0 ? s.b[3] : st.u); break; }
@@ -735,8 +797,11 @@ $('edit').oninput = e => {
     case 'special': set(x.value === 'g' ? B(0x90, 0x0B, 0, 0) : B(0x90, 0x0D, 0xFF, +x.value)); break;
     default: return;
   }
+  if (f === 'ms' && $('tabwait')) $('tabwait').value = tabWait(s.macro);
   caps(); foot();
 };
+// Show the new Wait steps once the number is final, so typing is not cut short.
+$('edit').onchange = e => { if (e.target.dataset.f === 'tabwait') { e.stopPropagation(); edit(); } };
 $('save').onclick = async () => {
   // Name the key at fault and open it: it may not be the one on screen.
   for (const l of ['base', 'shift']) for (const [k, s] of prof()[l].entries()) if (!s.b) {
