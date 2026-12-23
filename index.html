@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>G915 onboard editor</title>
+<meta name="claude:search" content="Editor for the onboard memory of the Logitech G915 keyboard, similar to G502 Hub. Set G1 to G5 to text macros, shortcuts, media keys or mouse clicks on three profiles. The hosted page runs a demo keyboard, shows the memory map and offers the editor file to download.">
+<style>
+:root{--ground:#fff;--ink:#16181a;--soft:#5b6166;--line:#d5d8da;--field:#f2f3f3;--deck:#2a2c2e;--cap:#3a3d40;--glow:#7deaf7;--act:#00687a;--warn:#8f2b00;--warnbg:#ffe9dd}
+@media(prefers-color-scheme:dark){:root{--ground:#1d1f20;--ink:#eef0f1;--soft:#a9b0b4;--line:#43484b;--field:#2a2d2f;--deck:#111213;--cap:#2c2f31;--act:#7deaf7;--warn:#ffb999;--warnbg:#4a2210}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;padding-bottom:110px}
+h1{font-size:20px;margin:0;font-weight:650}h2{font-size:26px;line-height:1.15;margin:0 0 4px;font-weight:650}h3{font-size:17px;margin:28px 0 8px;font-weight:650}
+p{margin:0 0 12px;max-width:68ch}.soft{color:var(--soft)}[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit;min-height:42px;border-radius:6px;border:1px solid var(--line);background:var(--ground);padding:6px 12px}
+button{cursor:pointer}button:hover{border-color:var(--act)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--act);border-color:var(--act);color:var(--ground);font-weight:600}
+button.plain{border:0;background:none;color:var(--act);text-decoration:underline;padding:6px 4px}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.hide{-webkit-text-security:disc}
+header{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:14px 24px;border-bottom:1px solid var(--line)}
+header nav{display:flex;gap:4px;margin-right:auto}nav button{border:0;border-bottom:3px solid transparent;border-radius:0}nav [aria-pressed=true]{border-color:var(--act);font-weight:600}
+.note{padding:12px 24px;background:var(--field)}.note.bad{background:var(--warnbg);color:var(--warn)}.note p{margin:0}
+main{max-width:1180px;margin:0 auto;padding:24px}
+#start{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;align-items:center;padding-top:40px}#start h2{font-size:40px;max-width:16ch;margin-bottom:16px}
+#start li{margin-bottom:8px;max-width:60ch}
+#keys{display:grid;grid-template-columns:320px minmax(0,1fr);gap:36px;align-items:start}
+.deck{background:var(--deck);border-radius:10px 4px 4px 10px;padding:18px;color:#e9ecee}
+.ms{display:flex;gap:10px;margin:0 0 18px}.ms button{width:52px;height:52px;border-radius:50%;padding:0;background:var(--cap);border:0;color:#fff;font-weight:600}
+.ms [aria-pressed=true]{color:var(--glow);box-shadow:0 0 0 2px var(--glow)}
+.cap{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:5px;margin-bottom:6px;color:inherit;border-radius:8px}
+.cap b{display:grid;place-items:center;height:52px;border-radius:6px;background:var(--cap);color:var(--glow);font-size:18px;box-shadow:inset 0 -3px 0 #0005}
+.cap span{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.cap[aria-pressed=true]{background:#ffffff1f}.cap[aria-pressed=true] b{box-shadow:0 0 0 2px var(--glow)}
+.deck .layer{display:flex;gap:6px;margin-top:14px}.layer button{flex:1;background:none;color:inherit;border-color:#ffffff40}.layer [aria-pressed=true]{background:#ffffff26}
+.kinds{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 20px}.kinds [aria-pressed=true]{background:var(--act);color:var(--ground);border-color:var(--act)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}label.f{display:grid;gap:4px;font-size:14px;color:var(--soft)}label.f input,label.f select{color:var(--ink);font-size:16px}
+.steps{list-style:none;margin:0 0 12px;padding:0;border-top:1px solid var(--line)}
+.steps li{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.steps .in{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.steps .in input[type=text]{flex:1 1 160px}.steps .t button{padding:4px 9px;min-width:38px}
+.mods label{display:inline-flex;gap:4px;align-items:center;margin-right:8px;min-height:42px}.mods input{min-height:0;width:18px;height:18px}
+input[type=number]{width:96px}
+#bar{position:fixed;inset:auto 0 0;background:var(--ground);border-top:1px solid var(--line);padding:12px 24px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+#bar .main{margin-left:auto}progress{height:12px;accent-color:var(--act);width:180px}
+.pad{background:var(--field);padding:16px;border-radius:8px}
+.blocks{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;margin:12px 0 20px}.blocks button{text-align:left;line-height:1.25;padding:8px 10px;font-size:14px}.blocks b{display:block;font-size:17px}
+.blocks .u{background:var(--deck);color:#fff}.blocks .o{background:var(--warnbg);color:var(--warn)}.blocks [aria-pressed=true]{outline:3px solid var(--act);outline-offset:1px}
+.scroll{overflow-x:auto}pre{font:13px/1.6 Consolas,Menlo,monospace;margin:0;background:var(--field);padding:14px;width:max-content;min-width:100%}
+pre i{font-style:normal;background:color-mix(in srgb,var(--act) 28%,transparent)}pre u{text-decoration:none;background:color-mix(in srgb,#d8902f 38%,transparent)}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--ground);color:var(--ink);max-width:520px;padding:24px}dialog::backdrop{background:#0008}
+@media(max-width:820px){#start,#keys{grid-template-columns:minmax(0,1fr);gap:24px}#start .deck{display:none}#start{padding-top:8px}#start h2{font-size:32px}main,header,#bar,.note{padding-left:16px;padding-right:16px}.steps li{grid-template-columns:minmax(0,1fr) auto}.steps .in{grid-column:1/-1;grid-row:2}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+<header><h1>G915 onboard editor</h1><nav id="nav" hidden><button data-view="keys" aria-pressed="true">Keys</button><button data-view="memory">Memory and backup</button></nav><span id="who" class="soft"></span><button id="off" hidden>Disconnect</button></header>
+<div id="note" class="note" role="status" hidden></div>
+<main>
+<section id="start"><div><h2>Program the G keys on the keyboard itself</h2>
+<p>Macros go into the keyboard's own memory. They then run on any computer, with no Logitech software.</p>
+<ol><li>Quit G HUB completely, from the system tray too.</li><li>Plug in the keyboard by USB, or use its LIGHTSPEED receiver. Press a key to wake it.</li><li>Choose Connect, then pick the G915 or "USB Receiver" from the list.</li></ol>
+<div class="row"><button class="main" id="connect">Connect keyboard</button><button id="demo">Try the demo keyboard</button></div>
+<div id="nohid" hidden><p id="why"></p><div class="row"><button class="main" id="get" hidden>Download the editor</button></div></div></div>
+<div class="deck" aria-hidden="true" id="art"></div></section>
+<section id="keys" hidden><div class="deck"><div class="ms" id="ms"></div><div id="caps"></div><div class="layer" id="layer"></div></div><div><div id="edit"></div>
+<div class="pad" id="padbox"><h3 style="margin-top:0">Test here</h3><p class="soft">Click the first box, then press the saved G key. Preview plays the unsaved macro in these boxes at its real speed.</p>
+<div class="row"><label class="f">First box<input id="pad1" autocomplete="off" spellcheck="false"></label><label class="f">Second box<input id="pad2" autocomplete="off" spellcheck="false"></label></div>
+<div class="row"><button id="play">Preview</button><button id="clear">Clear</button><span id="padmsg" role="status"></span></div></div></div></section>
+<section id="memory" hidden></section>
+</main>
+<div id="bar" hidden><span id="size"></span><progress id="prog" max="1" hidden></progress><button id="revert">Undo changes</button><button class="main" id="save"></button></div>
+<dialog id="ask"><h2 id="askh"></h2><p id="askp"></p><div class="row" id="askb"></div></dialog>
+<script>
+// ---------- HID++ and onboard memory. No page code in here. ----------
+const hex = (b, sep = '') => [...b].map(x => x.toString(16).padStart(2, '0').toUpperCase()).join(sep);
+const unhex = s => Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16));
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// CRC-16 CCITT, start FFFF, over everything but the last two bytes, which hold it big-endian.
+function crc(b) {
+  let c = 0xFFFF;
+  for (const x of b) { c ^= x << 8; for (let i = 0; i < 8; i++) c = c & 0x8000 ? (c << 1 ^ 0x1021) & 0xFFFF : c << 1 & 0xFFFF; }
+  return c;
+}
+const crcOk = s => crc(s.subarray(0, -2)) === (s[s.length - 2] << 8 | s[s.length - 1]);
+function seal(s) { const c = crc(s.subarray(0, -2)); s[s.length - 2] = c >> 8; s[s.length - 1] = c & 255; return s; }
+const isBlank = s => s.every(x => x === 0xFF) || s.every(x => x === 0) || (crcOk(s) && s.subarray(0, -2).every(x => x === 0xFF));
+
+const BASE = 0x20, SHIFT = 0x60, SLOTS = 16;
+
+// ---- Text to key usages, US layout ----
+const CHARS = {};
+'abcdefghijklmnopqrstuvwxyz'.split('').forEach((c, i) => { CHARS[c] = [0, 4 + i]; CHARS[c.toUpperCase()] = [2, 4 + i]; });
+'1234567890'.split('').forEach((c, i) => { CHARS[c] = [0, 0x1E + i]; CHARS['!@#$%^&*()'[i]] = [2, 0x1E + i]; });
+[['-_', 0x2D], ['=+', 0x2E], ['[{', 0x2F], [']}', 0x30], ['\\|', 0x31], [';:', 0x33], ['\'"', 0x34], ['`~', 0x35], [',<', 0x36], ['.>', 0x37], ['/?', 0x38]]
+  .forEach(([p, u]) => { CHARS[p[0]] = [0, u]; CHARS[p[1]] = [2, u]; });
+CHARS[' '] = [0, 0x2C];
+const TYPED = Object.fromEntries(Object.entries(CHARS).map(([c, [m, u]]) => [m << 8 | u, c]));
+const untypable = t => [...new Set([...t].filter(c => !CHARS[c]))];
+
+// ---- Macros: a list of steps, a hold time, a gap, and a mode ('once' or 'repeat') ----
+// Steps: text{v} tap{m,u} down{m,u} up{m,u} pause{ms} click{bit} media{u} wheel{n} release raw{b}
+const w16 = n => [n >> 8 & 255, n & 255];
+function compile({ steps, hold, gap, mode }) {
+  const out = []; // [bytes] or {ms, soft}
+  const press = (a, b) => out.push(a, { ms: hold }, b, { ms: gap, soft: true });
+  const held = [];
+  for (const s of steps) {
+    if (s.t === 'text') for (const c of s.v) {
+      if (!CHARS[c]) throw new Error(`The keyboard can't type "${c}". Use plain US keyboard characters.`);
+      const k = CHARS[c]; press([0x43, ...k], [0x44, ...k]);
+    }
+    else if (s.t === 'tap') press([0x43, s.m, s.u], [0x44, s.m, s.u]);
+    else if (s.t === 'click') press([0x41, ...w16(1 << s.bit)], [0x42, ...w16(1 << s.bit)]);
+    else if (s.t === 'media') press([0x45, ...w16(s.u)], [0x46, ...w16(s.u)]);
+    else if (s.t === 'pause') out.push({ ms: s.ms });
+    else {
+      if (s.t === 'down') { out.push([0x43, s.m, s.u]); held.push(s); }
+      else if (s.t === 'up') { out.push([0x44, s.m, s.u]); const i = held.findIndex(h => h.m === s.m && h.u === s.u); if (i >= 0) held.splice(i, 1); }
+      else if (s.t === 'wheel') out.push([0x20, s.n & 255]);
+      else if (s.t === 'release') out.push([0x01]);
+      else out.push([...s.b]);
+      out.push({ ms: gap, soft: true });
+    }
+  }
+  // The keyboard doesn't let go of keys when a macro ends.
+  for (const h of held.reverse()) out.push([0x44, h.m, h.u], { ms: gap, soft: true });
+  const ops = [];
+  let ms = 0, soft = true;
+  const flush = () => { for (; ms > 0; ms -= 0xFFFF) ops.push([0x40, ...w16(Math.min(ms, 0xFFFF))]); ms = 0; soft = true; };
+  for (const o of out) if (Array.isArray(o)) { flush(); ops.push(o); } else { ms += o.ms; if (!o.soft && o.ms) soft = false; }
+  if (mode === 'repeat') { flush(); ops.push([0x02]); } else if (!soft) flush();
+  return ops;
+}
+const bodyOf = ops => Uint8Array.from([...ops.flat(), 0xFF]);
+const duration = ops => ops.reduce((n, o) => n + (o[0] === 0x40 ? o[1] << 8 | o[2] : 0), 0);
+
+// Follows a macro from sector and offset, through jumps, to FF. Returns {ops, sectors} or null if broken.
+function walk(read, sector, offset) {
+  const ops = [], sectors = new Set();
+  for (let n = 0; n < 6000; n++) {
+    const d = read(sector); sectors.add(sector);
+    if (!d || offset >= d.length - 2) return { ops: null, sectors };
+    const c = d[offset];
+    if (c === 0xFF) return { ops, sectors };
+    const len = c < 0x20 ? 1 : c < 0x40 ? 2 : c < 0x60 ? 3 : c < 0x80 ? 5 : 0;
+    if (!len || offset + len > d.length - 2) return { ops: null, sectors };
+    const op = [...d.subarray(offset, offset + len)];
+    if (c === 0x60) { if (op[1]) return { ops: null, sectors }; sector = op[2]; offset = op[3] << 8 | op[4]; continue; }
+    ops.push(op); offset += len;
+  }
+  return { ops: null, sectors };
+}
+
+function decompile(ops) {
+  const src = hex(bodyOf(ops));
+  const attempt = m => { try { return hex(bodyOf(compile(m))) === src ? m : null; } catch { return null; } };
+  const mode = ops.length && ops[ops.length - 1][0] === 2 ? 'repeat' : 'once';
+  const list = mode === 'repeat' ? ops.slice(0, -1) : ops;
+  const ms = o => o[1] << 8 | o[2];
+  // Group each press with its release.
+  const items = []; let hold = null;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i], pair = { 0x43: 0x44, 0x41: 0x42, 0x45: 0x46 }[o[0]];
+    if (pair) {
+      const wait = list[i + 1]?.[0] === 0x40 ? ms(list[i + 1]) : 0, up = list[i + (wait ? 2 : 1)];
+      if (up && up[0] === pair && up[1] === o[1] && up[2] === o[2] && (hold === null || hold === wait)) {
+        hold = wait; i += wait ? 2 : 1;
+        if (o[0] === 0x43) items.push({ t: 'tap', m: o[1], u: o[2] });
+        else if (o[0] === 0x45) items.push({ t: 'media', u: ms(o) });
+        else { const bit = Math.log2(ms(o)); items.push(Number.isInteger(bit) ? { t: 'click', bit } : { t: 'bad' }); }
+        continue;
+      }
+    }
+    items.push(plain(o));
+  }
+  function plain(o) {
+    switch (o[0]) {
+      case 0x40: return { t: 'pause', ms: ms(o) };
+      case 0x43: return { t: 'down', m: o[1], u: o[2] };
+      case 0x44: return { t: 'up', m: o[1], u: o[2] };
+      case 0x20: return { t: 'wheel', n: o[1] << 24 >> 24 };
+      case 0x01: return { t: 'release' };
+      default: return { t: 'raw', b: o };
+    }
+  }
+  // The gap is the shortest wait between two steps; what is longer is a pause.
+  let gap = Infinity;
+  items.forEach((s, i) => { if (i && s.t !== 'pause') gap = Math.min(gap, items[i - 1].t === 'pause' ? items[i - 1].ms : 0); });
+  if (mode === 'repeat') { const l = items[items.length - 1]; gap = Math.min(gap, l?.t === 'pause' ? l.ms : 0); }
+  if (gap === Infinity) gap = 50;
+  const steps = [];
+  for (const s of items) {
+    if (s.t === 'pause') { if (s.ms > gap) steps.push({ t: 'pause', ms: s.ms - gap }); continue; }
+    const c = s.t === 'tap' && TYPED[s.m << 8 | s.u], last = steps[steps.length - 1];
+    if (c && last?.t === 'text') last.v += c; else steps.push(c ? { t: 'text', v: c } : s);
+  }
+  return attempt({ steps, hold: hold ?? 50, gap, mode }) || attempt({ steps: list.map(plain), hold: 0, gap: 0, mode });
+}
+
+// Places macro bodies in free sectors. A long one goes on in the next sector through a 5-byte jump.
+function pack(macros, free, size) {
+  const room = size - 2;
+  const run = split => {
+    const sectors = new Map(), at = []; let f = -1, off = room;
+    const next = () => { if (++f >= free.length) throw new Error('These macros need more space than the keyboard has left. Shorten the text or lower the timing to 0.'); sectors.set(free[f], new Uint8Array(size).fill(0xFF)); off = 0; };
+    for (const ops of macros) {
+      const total = bodyOf(ops).length;
+      if (off + total > room && (!split || off + (ops[0]?.length || 0) + 5 > room)) next();
+      at.push([0, free[f], ...w16(off)]);
+      let left = total;
+      for (const op of ops) {
+        if (off + left > room && off + op.length + 5 > room) {
+          const buf = sectors.get(free[f]), from = off; next();
+          buf.set([0x60, 0, free[f], 0, 0], from);
+        }
+        sectors.get(free[f]).set(op, off); off += op.length; left -= op.length;
+      }
+      sectors.get(free[f])[off] = 0xFF; off = off + 2 & ~1;
+    }
+    macros.forEach((ops, i) => {
+      const r = walk(s => sectors.get(s), at[i][1], at[i][2] << 8 | at[i][3]);
+      if (!r.ops || hex(bodyOf(r.ops)) !== hex(bodyOf(ops))) throw new Error('Internal check failed: the packed macro does not read back. Nothing was written.');
+    });
+    sectors.forEach(seal);
+    return { sectors, at };
+  };
+  try { return run(false); } catch { return run(true); }
+}
+
+// ---- Transport ----
+class HidppError extends Error { constructor(code, what) { super(`The keyboard refused ${what} (error ${code})`); this.code = code; } }
+class TimeoutError extends Error {}
+class Hidpp {
+  constructor(devices) {
+    this.devices = devices; this.index = 0xFF; this.features = {}; this.queue = Promise.resolve(); this.onevent = null;
+    this.out = devices.find(d => d.collections.some(c => c.usagePage >= 0xFF00 && c.outputReports.some(r => r.reportId === 0x11)));
+    this.listener = e => this.receive(e.reportId, new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength));
+    devices.forEach(d => d.addEventListener('inputreport', this.listener));
+  }
+  close() { this.devices.forEach(d => d.removeEventListener('inputreport', this.listener)); }
+  receive(id, d) {
+    if (id !== 0x10 && id !== 0x11) return;
+    const p = this.pending;
+    if (p && d[0] === p.d[0]) {
+      if ((d[1] === 0xFF || d[1] === 0x8F) && d[2] === p.d[1] && d[3] === p.d[2]) return p.done(null, new HidppError(d[4], p.what));
+      if (d[1] === p.d[1] && d[2] === p.d[2]) return p.done(d.slice(3));
+    }
+    if (d[0] === this.index && (d[2] & 15) === 0) this.onevent?.(d[1], d[2] >> 4, d.slice(3));
+  }
+  send(feature, fn, params = [], what = 'a request', wait = 4000) {
+    const job = this.queue.then(() => new Promise((ok, no) => {
+      const d = new Uint8Array(19); d.set([this.index, feature, fn << 4 | 0x0B, ...params]);
+      const timer = setTimeout(() => this.pending?.done(null, new TimeoutError('The keyboard did not answer. Press any key on it to wake it, then try again.')), wait);
+      this.pending = { d, what, done: (r, e) => { clearTimeout(timer); this.pending = null; e ? no(e) : ok(r); } };
+      this.out.sendReport(0x11, d).catch(e => this.pending?.done(null, e));
+    }));
+    this.queue = job.catch(() => {});
+    return job;
+  }
+  async feature(id) { return this.features[id] ??= (await this.send(0, 0, w16(id), 'a feature lookup'))[0]; }
+  async call(id, fn, params, what) {
+    const f = await this.feature(id);
+    if (!f) throw new Error(`This device has no feature 0x${id.toString(16)}`);
+    return this.send(f, fn, params, what);
+  }
+  // On its cable the keyboard answers at FF; behind a receiver, at its slot.
+  async find() {
+    let seen = null;
+    for (const i of [0xFF, 1, 2, 3, 4, 5, 6]) {
+      this.index = i; this.features = {};
+      try {
+        const v = await this.send(0, 1, [0, 0, 0x5A], 'a ping', i === 1 ? 3500 : 900);
+        if (v[2] !== 0x5A || v[0] < 2) continue;
+        let name = '';
+        if (await this.feature(5)) {
+          const n = (await this.call(5, 0))[0];
+          for (let at = 0; at < n; at += 16) name += String.fromCharCode(...(await this.call(5, 1, [at])).slice(0, Math.min(16, n - at)));
+        }
+        seen = name || 'a Logitech device';
+        if (/G915|G815|G913/i.test(name)) return name;
+      } catch (e) { if (!(e instanceof HidppError || e instanceof TimeoutError)) throw e; }
+    }
+    throw new Error(seen ? `Found ${seen}, not a G915.` : 'No G915 answered. Press any key on the keyboard to wake it, then connect again.');
+  }
+}
+
+// ---- The keyboard's onboard memory ----
+class Keyboard {
+  constructor(hidpp) { this.h = hidpp; this.sectors = new Map(); this.rom = new Map(); }
+
+  async open(progress = () => {}) {
+    this.name = await this.h.find();
+    if (!await this.h.feature(0x8100)) throw new Error(`${this.name} does not have the 0x8100 memory this app writes. The G915 X stores its keys another way, so this app can't program it.`);
+    const i = await this.h.call(0x8100, 0);
+    this.info = { raw: hex(i.slice(0, 11), ' '), format: i[1], macro: i[2], profiles: i[3], factory: i[4], buttons: i[5], count: i[6], size: i[7] << 8 | i[8] };
+    const n = this.info;
+    if (n.format !== 4 || n.macro !== 1 || ![8, 15].includes(n.buttons) || ![255, 256].includes(n.size) || n.count < 5 || n.count > 32 || n.profiles !== 3 || n.factory < 3)
+      throw new Error(`This keyboard's memory layout is not one this app knows (${n.raw}). Nothing was changed.`);
+    this.gkeys = n.buttons - 3;
+    this.keyNames = Array.from({ length: this.gkeys }, (_, k) => (this.gkeys === 5 ? 'G' : 'F') + (k + 1));
+    await this.refreshMode();
+    await this.readAll(progress);
+    // The factory copies must look as expected before anything may be written.
+    for (let p = 1; p <= 3; p++) {
+      const r = this.rom.get(p), ok = [...Array(n.buttons).keys()].every(k => r[BASE + 4 * k] === (k < this.gkeys ? 0x80 : 0x90) && (k < this.gkeys || r[BASE + 4 * k + 1] === 0x0D));
+      if (!ok) throw new Error('The factory profiles are not laid out as expected, so this app will not write to this keyboard. Nothing was changed.');
+    }
+    this.load();
+  }
+  async refreshMode() {
+    this.onboard = (await this.h.call(0x8100, 2))[0] === 1;
+    const c = await this.h.call(0x8100, 4); this.running = c[0] << 8 | c[1];
+  }
+  async takeBack() { await this.h.call(0x8100, 1, [1], 'onboard mode'); await this.refreshMode(); }
+
+  async read(sector) {
+    const { size } = this.info, d = new Uint8Array(size);
+    for (let o = 0; o < size; o += 16) {
+      const at = Math.min(o, size - 16);
+      let c;
+      for (let t = 0; ; t++) try { c = await this.h.call(0x8100, 5, [...w16(sector), ...w16(at)], 'a read'); break; }
+        catch (e) {
+          if (e instanceof HidppError && o === 0) return d.fill(0xFF); // never written
+          if (!(e instanceof TimeoutError) || t) throw e;
+        }
+      d.set(c.slice(0, 16), at);
+    }
+    return d;
+  }
+  async readAll(progress) {
+    const total = this.info.count + (this.rom.size ? 0 : 3); let n = 0;
+    const got = new Map();
+    for (let s = 0; s < this.info.count; s++) { got.set(s, await this.read(s)); progress(++n / total); }
+    if (!this.rom.size) for (let p = 1; p <= 3; p++) { this.rom.set(p, await this.read(0x100 + p)); progress(++n / total); }
+    return this.sectors = got;
+  }
+
+  directory() {
+    const d = this.sectors.get(0), list = [];
+    if (crcOk(d)) for (let i = 0; i + 4 <= d.length - 2 && !(d[i] === 0xFF && d[i + 1] === 0xFF); i += 4) list.push({ sector: d[i] << 8 | d[i + 1], on: d[i + 2] !== 0, at: i });
+    return list;
+  }
+  isReady(p) { return this.directory().some(e => e.sector === p && e.on) && crcOk(this.sectors.get(p)); }
+  slots(bytes) {
+    const cut = at => Array.from({ length: SLOTS }, (_, k) => bytes.slice(at + 4 * k, at + 4 * k + 4));
+    return { base: cut(BASE), shift: cut(SHIFT) };
+  }
+  load() {
+    const look = b => {
+      if (b[0] !== 0) return { b };
+      const r = walk(s => this.sectors.get(s), b[1], b[2] << 8 | b[3]);
+      return { b, macro: r.ops ? decompile(r.ops) : null, broken: !r.ops };
+    };
+    this.profiles = [1, 2, 3].map(p => {
+      const ready = this.isReady(p), bytes = ready ? this.sectors.get(p) : this.rom.get(p), s = this.slots(bytes);
+      return { p, ready, bytes, dirty: false, base: s.base.map(look), shift: s.shift.map(look) };
+    });
+  }
+  factory(p, layer, k) { return layer === 'base' ? { b: this.rom.get(p).slice(BASE + 4 * k, BASE + 4 * k + 4) } : { b: Uint8Array.of(255, 255, 255, 255) }; }
+
+  // Sectors nothing points to: not the directory, not a profile, not a macro any profile uses in either layer.
+  used() {
+    const used = new Set([0, 1, 2, 3, this.running]);
+    for (const e of this.directory()) used.add(e.sector);
+    for (const p of [...used]) {
+      const d = p && this.sectors.get(p);
+      if (!d || !crcOk(d)) continue;
+      const { base, shift } = this.slots(d);
+      for (const b of [...base, ...shift]) if (b[0] === 0) walk(s => this.sectors.get(s), b[1], b[2] << 8 | b[3]).sectors.forEach(s => used.add(s));
+    }
+    return used;
+  }
+  free() { const u = this.used(); return [...this.sectors.keys()].filter(s => !u.has(s)); }
+  leftovers() { return this.free().filter(s => !isBlank(this.sectors.get(s))); }
+
+  async write(sector, data, directory = false) {
+    if (!Number.isInteger(sector) || sector < (directory ? 0 : 1) || sector >= this.info.count || (directory && sector)) throw new Error('Refused to write outside user memory');
+    if (data.length !== this.info.size || !crcOk(data)) throw new Error('Refused to write a block with a bad checksum');
+    for (let t = 0; ; t++) try {
+      await this.h.call(0x8100, 6, [...w16(sector), 0, 0, ...w16(data.length)], 'a write');
+      for (let o = 0; o < data.length; o += 16) await this.h.call(0x8100, 7, data.slice(o, o + 16), 'a write');
+      await this.h.call(0x8100, 8, [], 'a write');
+      const back = await this.read(sector);
+      if (!same(back, data)) throw new Error(`Block ${sector} did not read back as written. Restore your backup.`);
+      this.sectors.set(sector, back);
+      return;
+    } catch (e) { if (t || !(e instanceof TimeoutError)) throw e; }
+  }
+
+  // Before any write: still in charge of its own memory, and unchanged since it was read.
+  async check(progress) {
+    await this.refreshMode();
+    if (!this.onboard) throw new Error('Another program controls the keyboard. Quit G HUB, then choose "Use onboard memory".');
+    const before = this.sectors, watch = this.used(); await this.readAll(progress);
+    this.used().forEach(s => watch.add(s)); // a change in a block nothing uses does no harm
+    for (const [s, d] of this.sectors) if (watch.has(s) && !same(d, before.get(s))) { this.load(); throw new Error('The memory changed since it was read, so nothing was saved. Close other Logitech programs. The keys now show what the keyboard holds.'); }
+  }
+
+  // First use: write the three factory profiles to user memory and list them in the directory.
+  async initialise() {
+    const live = new Set();
+    for (let p = 1; p <= 3; p++) if (this.isReady(p)) { const { base, shift } = this.slots(this.sectors.get(p)); for (const b of [...base, ...shift]) if (b[0] === 0) walk(s => this.sectors.get(s), b[1], b[2] << 8 | b[3]).sectors.forEach(s => live.add(s)); }
+    for (let p = 1; p <= 3; p++) if (!crcOk(this.sectors.get(p)) || isBlank(this.sectors.get(p)) || !this.directory().some(e => e.sector === p)) {
+      if (live.has(p)) throw new Error(`Block ${p} holds a macro another profile uses. Nothing was changed.`);
+      await this.write(p, seal(this.rom.get(p).slice()));
+    }
+    const d = new Uint8Array(this.info.size).fill(0xFF);
+    [1, 2, 3].forEach((p, i) => d.set([0, p, 1, 0xFF], 4 * i));
+    if (!same(seal(d), this.sectors.get(0))) await this.write(0, d, true);
+  }
+
+  // Order matters: macros, then the profile that points to them. A save cut short leaves the old profile and its macros whole.
+  async save(p, progress = () => {}) {
+    const prof = this.profiles[p - 1];
+    const bodies = [], ids = new Map();
+    for (const s of [...prof.base, ...prof.shift]) if (!s.b) {
+      const ops = compile(s.macro), id = hex(bodyOf(ops));
+      if (!ops.length) throw new Error('A macro is empty. Add a step or pick another action.');
+      if (!ids.has(id)) { ids.set(id, bodies.length); bodies.push(ops); }
+      s.id = ids.get(id);
+    }
+    pack(bodies, this.free(), this.info.size); // too big: say so before touching anything
+    await this.check(x => progress(x * .5, 'Checking the keyboard'));
+    if (!this.isReady(p)) { progress(.5, 'Setting up onboard memory'); await this.initialise(); }
+    const { sectors, at } = pack(bodies, this.free(), this.info.size);
+    let n = 0;
+    for (const [s, d] of sectors) { progress(.5 + .35 * n++ / sectors.size, 'Writing macros'); await this.write(s, d); }
+    progress(.88, 'Writing the profile');
+    const bytes = this.sectors.get(p).slice(), put = (o, b) => bytes.set(b, o);
+    const base = prof.base.map(s => s.b || Uint8Array.from(at[s.id])), shift = prof.shift.map(s => s.b || Uint8Array.from(at[s.id]));
+    const isShift = b => b[0] === 0x90 && b[1] === 0x0B, unset = b => b[0] === 0xFF;
+    // With a G-Shift key in use, a key with no second action keeps its first one.
+    if (base.some(isShift)) for (let k = 0; k < SLOTS; k++) {
+      if (isShift(base[k])) { if (!unset(shift[k])) shift[k] = base[k]; }
+      else if ((unset(shift[k]) || isShift(shift[k])) && !unset(base[k])) shift[k] = base[k];
+    }
+    for (let k = 0; k < SLOTS; k++) { put(BASE + 4 * k, base[k]); put(SHIFT + 4 * k, shift[k]); }
+    await this.write(p, seal(bytes));
+    progress(.97, 'Loading the profile');
+    await this.reload(p);
+    const kept = this.profiles; this.load();
+    this.profiles = this.profiles.map(x => x.p !== p && kept[x.p - 1].dirty ? kept[x.p - 1] : x);
+  }
+  // The running profile is a copy in RAM: load it again. The G815 only does so when it leaves onboard mode and comes back.
+  async reload(p) {
+    if (this.running !== p && this.running < 0x100) return;
+    try { await this.h.call(0x8100, 3, w16(p), 'a profile switch'); } catch (e) { if (!(e instanceof HidppError)) throw e; }
+    if (this.info.buttons === 8) try { await this.h.call(0x8100, 1, [2]); await sleep(60); } finally { await this.h.call(0x8100, 1, [1]); }
+    await this.refreshMode();
+  }
+  async run(p) { await this.h.call(0x8100, 3, w16(p), 'a profile switch'); await this.refreshMode(); }
+
+  async wipe(progress = () => {}) {
+    await this.check(x => progress(x * .6, 'Checking the keyboard'));
+    const list = this.leftovers();
+    for (let i = 0; i < list.length; i++) { progress(.6 + .4 * i / list.length, 'Erasing old macros'); await this.write(list[i], seal(new Uint8Array(this.info.size).fill(0xFF))); }
+    return list.length;
+  }
+  backup() { return { app: 'G915 onboard editor', version: 1, name: this.name, info: this.info.raw, date: new Date().toISOString(), sectors: Object.fromEntries([...this.sectors].map(([s, d]) => [s, hex(d)])) }; }
+  async restore(file, progress = () => {}) {
+    if (file?.app !== 'G915 onboard editor' || file.info !== this.info.raw) throw new Error('This backup is not from this keyboard model.');
+    const list = Object.entries(file.sectors).map(([s, h]) => [+s, /^([0-9A-F]{2})+$/.test(h) ? unhex(h) : new Uint8Array()]);
+    const get = s => list.find(x => x[0] === s)?.[1];
+    if (list.some(([s, d]) => !(s >= 0 && s < this.info.count) || d.length !== this.info.size)) throw new Error('This backup is damaged. Nothing was changed.');
+    if (![0, 1, 2, 3].every(s => get(s) && crcOk(get(s))) || [0, 1, 2].some(i => get(0)[4 * i] || get(0)[4 * i + 1] !== i + 1)) throw new Error('This backup holds no complete set of profiles, so it can\'t be restored. To go back to the default keys, use "Factory default" on each key.');
+    await this.check(x => progress(x * .4, 'Checking the keyboard'));
+    const todo = list.filter(([s, d]) => crcOk(d) && !same(d, this.sectors.get(s))).sort((a, b) => (a[0] < 4) - (b[0] < 4) || b[0] - a[0]);
+    for (let i = 0; i < todo.length; i++) { progress(.4 + .55 * i / todo.length, 'Restoring'); await this.write(todo[i][0], todo[i][1], todo[i][0] === 0); }
+    await this.reload(this.running < 0x100 ? this.running : 1); this.load();
+    return todo.length;
+  }
+}
+
+// ---- A pretend keyboard that speaks the same protocol, for the demo and the tests ----
+class FakeDevice extends EventTarget {
+  constructor({ size = 255, buttons = 8, index = 1, name = 'G915 WIRELESS RGB MECHANICAL GAMING KEYBOARD', sectors, rom, delay = 0 } = {}) {
+    super();
+    Object.assign(this, { size, buttons, index, name, delay, mode: 1, running: 1, writes: [], productName: name, opened: true });
+    this.collections = [{ usagePage: 0xFF00, usage: 2, outputReports: [{ reportId: 0x11 }] }];
+    const profile = p => {
+      const b = new Uint8Array(size).fill(0xFF); b.fill(0, 0, 18); b[0] = 1; b.set([0x3C, 0, 0x2C, 1], 0x1C);
+      const first = buttons === 15 ? 0x3A : [0x3A, 0x1E, 0x23][p - 1];
+      for (let k = 0; k < buttons - 3; k++) b.set([0x80, 2, 0, first + k], 0x20 + 4 * k);
+      for (let m = 0; m < 3; m++) b.set([0x90, 0x0D, 0, m + 1], 0x20 + 4 * (buttons - 3 + m));
+      [[3, 0, 0, 0, 0, 0, 0x1F, 0x40, 0x64, 0, 0], [4, 0, 0, 0, 0, 0, 0, 0xB8, 1, 0x64, 0x0B], [3, 0, 0, 0, 0, 0, 0x1F, 0x40, 0x32, 0, 0], [4, 0, 0, 0, 0, 0, 0, 0xB8, 1, 0x32, 0x0B]].forEach((r, i) => b.set(r, 0xD0 + 11 * i));
+      return b;
+    };
+    this.rom = rom || new Map([1, 2, 3].map(p => [0x100 + p, profile(p)]));
+    if (sectors) this.mem = sectors; else {
+      const dir = new Uint8Array(size).fill(0xFF); [1, 2, 3].forEach((p, i) => dir.set([0, p, 1, 0xFF], 4 * i));
+      this.mem = new Map([[0, seal(dir)], ...[1, 2, 3].map(p => [p, seal(profile(p))])]);
+    }
+    for (let s = 0; s < 16; s++) if (!this.mem.has(s)) this.mem.set(s, new Uint8Array(size).fill(0xFF));
+  }
+  async open() {} async close() {}
+  async sendReport(id, d) {
+    d = new Uint8Array(d); if (d[0] !== this.index) { if (this.index !== 0xFF) this.reply(0x10, [d[0], 0x8F, d[1], d[2], 0x08, 0]); return; }
+    const p = d.slice(3), fn = d[2] >> 4, ok = r => this.reply(0x11, [d[0], d[1], d[2], ...r]), err = c => this.reply(0x11, [d[0], 0xFF, d[1], d[2], c]);
+    const F = { 0: 0, 5: 3, 0x8100: 0x15 };
+    if (d[1] === 0) return fn === 1 ? ok([4, 2, p[2]]) : ok([F[p[0] << 8 | p[1]] || 0]);
+    if (d[1] === 3) return fn === 0 ? ok([this.name.length]) : ok([...this.name.slice(p[0], p[0] + 16)].map(c => c.charCodeAt(0)));
+    if (d[1] !== 0x15) return err(6);
+    const at = p[0] << 8 | p[1], off = p[2] << 8 | p[3];
+    if (fn === 0) return ok([1, 4, 1, 3, 3, this.buttons, 16, this.size >> 8, this.size & 255, 0x36, 4]);
+    if (fn === 1) { this.mode = p[0]; return ok([]); }
+    if (fn === 2) return ok([this.mode]);
+    if (fn === 3) { this.running = at; return ok([]); }
+    if (fn === 4) return ok(this.mode === 1 ? w16(this.running) : [0, 0]);
+    if (fn === 5) { const s = this.mem.get(at) || this.rom.get(at); return s && off + 16 <= this.size ? ok(s.slice(off, off + 16)) : err(2); }
+    if (fn === 6) { if (at > 15) return err(2); this.w = { at, len: p[4] << 8 | p[5], b: [] }; return ok([]); }
+    if (fn === 7) { if (!this.w) return err(5); if (this.dieAfter !== undefined && this.dieAfter-- <= 0) return; this.w.b.push(...p.slice(0, 16)); return ok([]); }
+    if (fn === 8) { this.mem.set(this.w.at, Uint8Array.from(this.w.b.slice(0, this.w.len))); this.writes.push(this.w.at); this.w = null; return ok([]); }
+    err(7);
+  }
+  reply(reportId, bytes) {
+    const b = new Uint8Array(reportId === 0x10 ? 6 : 19); b.set(bytes.slice(0, b.length));
+    setTimeout(() => { const e = new Event('inputreport'); e.reportId = reportId; e.data = new DataView(b.buffer); this.dispatchEvent(e); }, this.delay);
+  }
+}
+
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+let kb = null, devices = [], demo = false, P = 1, L = 'base', K = 0, view = 'keys', block = 1, busy = false, backedUp = false, shown = new WeakSet(), playing = 0;
+
+// ---- Names ----
+const KEYS = [...'abcdefghijklmnopqrstuvwxyz'].map((c, i) => [4 + i, c.toUpperCase()]).concat([...'1234567890'].map((c, i) => [0x1E + i, c]),
+  [[0x28, 'Enter'], [0x29, 'Esc'], [0x2A, 'Backspace'], [0x2B, 'Tab'], [0x2C, 'Space'], [0x2D, '-'], [0x2E, '='], [0x2F, '['], [0x30, ']'], [0x31, '\\'], [0x33, ';'], [0x34, "'"], [0x35, '`'], [0x36, ','], [0x37, '.'], [0x38, '/'], [0x39, 'Caps Lock']],
+  Array.from({ length: 12 }, (_, i) => [0x3A + i, 'F' + (i + 1)]), Array.from({ length: 12 }, (_, i) => [0x68 + i, 'F' + (i + 13)]),
+  [[0x46, 'Print Screen'], [0x47, 'Scroll Lock'], [0x48, 'Pause'], [0x49, 'Insert'], [0x4A, 'Home'], [0x4B, 'Page Up'], [0x4C, 'Delete'], [0x4D, 'End'], [0x4E, 'Page Down'], [0x4F, 'Right'], [0x50, 'Left'], [0x51, 'Down'], [0x52, 'Up'], [0x53, 'Num Lock'], [0x54, 'Num /'], [0x55, 'Num *'], [0x56, 'Num -'], [0x57, 'Num +'], [0x58, 'Num Enter']],
+  Array.from({ length: 10 }, (_, i) => [0x59 + i, 'Num ' + (i + 1) % 10]), [[0x63, 'Num .'], [0x65, 'Menu'], [0, 'No key, modifiers only']]);
+const KN = Object.fromEntries(KEYS), CODE = {};
+KEYS.forEach(([u, n]) => { if (/^[A-Z]$/.test(n)) CODE['Key' + n] = u; else if (/^\d$/.test(n)) CODE['Digit' + n] = u; else if (/^F\d+$/.test(n)) CODE[n] = u; else if (/^Num \d$/.test(n)) CODE['Numpad' + n[4]] = u; });
+Object.assign(CODE, { Enter: 0x28, Escape: 0x29, Backspace: 0x2A, Tab: 0x2B, Space: 0x2C, Minus: 0x2D, Equal: 0x2E, BracketLeft: 0x2F, BracketRight: 0x30, Backslash: 0x31, Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38, CapsLock: 0x39, PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48, Insert: 0x49, Home: 0x4A, PageUp: 0x4B, Delete: 0x4C, End: 0x4D, PageDown: 0x4E, ArrowRight: 0x4F, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52, NumLock: 0x53, NumpadDivide: 0x54, NumpadMultiply: 0x55, NumpadSubtract: 0x56, NumpadAdd: 0x57, NumpadEnter: 0x58, NumpadDecimal: 0x63, ContextMenu: 0x65 });
+const MODS = [[1, 'Ctrl'], [2, 'Shift'], [4, 'Alt'], [8, 'Win']], RMODS = [[16, 'Right Ctrl'], [32, 'Right Shift'], [64, 'Right Alt'], [128, 'Right Win']];
+const MEDIA = [[0xCD, 'Play or pause'], [0xB5, 'Next track'], [0xB6, 'Previous track'], [0xB7, 'Stop'], [0xE2, 'Mute'], [0xE9, 'Volume up'], [0xEA, 'Volume down'], [0x192, 'Calculator'], [0x18A, 'Mail'], [0x223, 'Browser home'], [0x221, 'Search']];
+const CLICK = ['Left click', 'Right click', 'Middle click', 'Back', 'Forward'];
+const combo = (m, u) => [...MODS, ...RMODS].filter(x => m & x[0]).map(x => x[1]).concat(u || !m ? [KN[u] ?? 'Key ' + u] : []).join(' + ');
+const media = u => MEDIA.find(x => x[0] === u)?.[1] ?? 'Media key ' + u.toString(16);
+const kind = s => { if (!s.b) return 'macro'; const [a, c] = s.b; return a === 0 ? 'macro' : a === 0xFF ? 'unset' : a === 0x80 && c === 2 ? 'key' : a === 0x80 && c === 3 ? 'media' : a === 0x80 && c === 1 ? 'mouse' : (a === 0x80 || a === 0x90) && c === 0 ? 'off' : a === 0x90 && (c === 0x0B || c === 0x0D) ? 'special' : 'other'; };
+function stepName(s) { return s.t === 'text' ? `types ${[...s.v].length} character${[...s.v].length === 1 ? '' : 's'}` : s.t === 'tap' ? combo(s.m, s.u) : s.t === 'down' ? 'hold ' + combo(s.m, s.u) : s.t === 'up' ? 'let go ' + combo(s.m, s.u) : s.t === 'pause' ? '' : s.t === 'click' ? CLICK[s.bit] ?? 'click' : s.t === 'media' ? media(s.u) : s.t === 'wheel' ? 'scroll' : s.t === 'release' ? 'on release:' : 'other step'; }
+function describe(s) {
+  switch (kind(s)) {
+    case 'macro': { if (!s.macro) return 'Macro this app can\'t read'; const t = s.macro.steps.map(stepName).filter(Boolean).join(', '); return t ? t[0].toUpperCase() + t.slice(1) + (s.macro.mode === 'repeat' ? ' (repeats while held)' : '') : 'Empty macro'; }
+    case 'unset': return 'Same as without G-Shift';
+    case 'key': return combo(s.b[2], s.b[3]); case 'media': return media(s.b[2] << 8 | s.b[3]);
+    case 'mouse': return CLICK[Math.log2(s.b[2] << 8 | s.b[3])] ?? 'Mouse button'; case 'off': return 'Does nothing';
+    case 'special': return s.b[1] === 0x0B ? 'G-Shift (hold)' : 'Switch to M' + s.b[3];
+    default: return 'Other action ' + hex(s.b, ' ');
+  }
+}
+const prof = () => kb.profiles[P - 1], slot = () => prof()[L][K];
+function set(s) { prof()[L][K] = s; prof().dirty = true; }
+function touch() { const s = slot(); s.b = null; s.broken = false; prof().dirty = true; }
+const say = (t, bad) => { $('note').hidden = !t; $('note').className = 'note' + (bad ? ' bad' : ''); $('note').textContent = t || ''; };
+
+// ---- Drawing ----
+function draw() {
+  $('start').hidden = !!kb; $('nav').hidden = $('off').hidden = !kb; $('bar').hidden = !kb;
+  $('keys').hidden = !kb || view !== 'keys'; $('memory').hidden = !kb || view !== 'memory';
+  $('who').textContent = kb ? (demo ? 'Demo keyboard. Nothing real is written.' : kb.name) : '';
+  if (!kb) return;
+  document.querySelectorAll('#nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === view));
+  $('ms').innerHTML = [1, 2, 3].map(p => `<button data-p="${p}" aria-pressed="${p === P}" aria-label="Profile M${p}">M${p}</button>`).join('');
+  caps(); edit(); foot(); if (view === 'memory') memory();
+}
+function caps() {
+  $('caps').innerHTML = kb.keyNames.map((n, k) => `<button class="cap" data-k="${k}" aria-pressed="${k === K}"><b>${n}</b><span>${esc(describe(prof()[L][k]))}</span></button>`).join('');
+  const g = prof().base.some(s => s.b?.[0] === 0x90 && s.b[1] === 0x0B); if (!g && L === 'shift') { L = 'base'; return caps(); }
+  $('layer').hidden = !g; $('layer').innerHTML = `<button data-l="base" aria-pressed="${L === 'base'}">Normal</button><button data-l="shift" aria-pressed="${L === 'shift'}">With G-Shift</button>`;
+}
+const opt = (list, v) => list.map(([a, n]) => `<option value="${a}" ${a === v ? 'selected' : ''}>${esc(n)}</option>`).join('') + (list.some(x => x[0] === v) ? '' : `<option value="${v}" selected>Code ${v}</option>`);
+const keyPick = (m, u, i) => `<select data-f="u" data-i="${i}" aria-label="Key">${opt(KEYS, u)}</select><span class="mods">${[...MODS, ...RMODS.filter(x => m & x[0])].map(([b, n]) => `<label><input type="checkbox" data-f="m" data-i="${i}" value="${b}" ${m & b ? 'checked' : ''}>${n}</label>`).join('')}</span><button data-a="catch" data-i="${i}">Press keys</button>`;
+const KINDS = [['macro', 'Text and keys'], ['key', 'One key or shortcut'], ['media', 'Media'], ['mouse', 'Mouse'], ['special', 'Special'], ['off', 'Off']];
+function edit() {
+  const s = slot(), k = kind(s); let h = `<h2>${kb.keyNames[K]} on M${P}${L === 'shift' ? ' with G-Shift' : ''}</h2>`;
+  h += `<div class="kinds">${KINDS.map(([a, n]) => `<button data-kind="${a}" aria-pressed="${a === k}">${n}</button>`).join('')}<button class="plain" data-a="factory">${L === 'base' ? 'Factory default' : 'Same as without G-Shift'}</button></div>`;
+  if (k === 'macro' && s.macro) h += macroHtml(s.macro);
+  else if (k === 'macro') h += '<p>This key holds a macro with steps this app does not know. It stays as it is until you pick another action.</p>';
+  else if (k === 'key') h += `<div class="row">${keyPick(s.b[2], s.b[3], -1)}</div>`;
+  else if (k === 'media') h += `<div class="row"><select data-f="media" aria-label="Media key">${opt(MEDIA, s.b[2] << 8 | s.b[3])}</select></div>`;
+  else if (k === 'mouse') h += `<div class="row"><select data-f="mouse" aria-label="Mouse button">${opt(CLICK.map((n, i) => [1 << i, n]), s.b[2] << 8 | s.b[3])}</select></div>`;
+  else if (k === 'special') h += `<div class="row"><select data-f="special" aria-label="Special action">${opt([['g', 'G-Shift: hold for a second set of actions'], ['1', 'Switch to M1'], ['2', 'Switch to M2'], ['3', 'Switch to M3']], s.b[1] === 0x0B ? 'g' : String(s.b[3]))}</select></div>`;
+  else if (k === 'off') h += '<p>This key does nothing.</p>';
+  else if (k === 'unset') h += '<p>This key does the same with and without G-Shift. Pick an action to give it a second one.</p>';
+  else h += '<p>This action was set by other software. It stays as it is until you pick another one.</p>';
+  $('edit').innerHTML = h; $('play').disabled = !(k === 'macro' && s.macro);
+}
+const STEP = { text: 'Type text', tap: 'Press', down: 'Hold down', up: 'Let go', pause: 'Wait', click: 'Click', media: 'Media key', wheel: 'Scroll', release: 'On release', raw: 'Other' };
+function macroHtml(m) {
+  const row = (s, i) => {
+    let f = '';
+    if (s.t === 'text') f = `<input type="text" data-f="v" data-i="${i}" value="${esc(s.v)}" class="${shown.has(s) ? '' : 'hide'}" aria-label="Text to type" placeholder="Text to type" autocomplete="off" spellcheck="false" autocapitalize="off"><button data-a="show" data-i="${i}">${shown.has(s) ? 'Hide' : 'Show'}</button>`;
+    else if (s.t === 'tap' || s.t === 'down' || s.t === 'up') f = keyPick(s.m, s.u, i);
+    else if (s.t === 'pause') f = `<input type="number" min="1" max="60000" data-f="ms" data-i="${i}" value="${s.ms}" aria-label="Milliseconds"> ms`;
+    else if (s.t === 'click') f = `<select data-f="bit" data-i="${i}" aria-label="Mouse button">${opt(CLICK.map((n, j) => [j, n]), s.bit)}</select>`;
+    else if (s.t === 'media') f = `<select data-f="mu" data-i="${i}" aria-label="Media key">${opt(MEDIA, s.u)}</select>`;
+    else if (s.t === 'wheel') f = `<input type="number" min="-100" max="100" data-f="n" data-i="${i}" value="${s.n}" aria-label="Notches"> notches, up is positive`;
+    else if (s.t === 'release') f = '<span class="soft">The steps below run when you let go of the G key</span>';
+    else f = `<span>${hex(s.b, ' ')}</span>`;
+    return `<li><span>${STEP[s.t]}</span><div class="in">${f}</div><div class="t"><button data-a="up" data-i="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button> <button data-a="dn" data-i="${i}" aria-label="Move down" ${i < m.steps.length - 1 ? '' : 'disabled'}>↓</button> <button data-a="del" data-i="${i}" aria-label="Remove step">✕</button></div></li>`;
+  };
+  return `<ol class="steps">${m.steps.map(row).join('')}</ol>
+<div class="row">${[['text', 'Text'], ['tab', 'Tab'], ['enter', 'Enter'], ['tap', 'Other key'], ['pause', 'Wait']].map(([a, n]) => `<button data-add="${a}">+ ${n}</button>`).join('')}<select id="more" aria-label="Add another kind of step"><option value="">More steps</option><option value="down">Hold a key down</option><option value="up">Let go of a key</option><option value="click">Mouse click</option><option value="wheel">Scroll</option><option value="media">Media key</option><option value="release">Run the rest on release</option></select></div>
+<div class="row"><label class="f">Runs<select data-f="mode">${opt([['once', 'Once per press'], ['repeat', 'Again and again while held']], m.mode)}</select></label><label class="f">Hold each key (ms)<input type="number" min="0" max="1000" data-f="hold" value="${m.hold}"></label><label class="f">Wait between keys (ms)<input type="number" min="0" max="1000" data-f="gap" value="${m.gap}"></label></div>
+<p class="soft">50 and 50 is what G HUB uses. Lower is faster, but remote desktops can drop letters. Text assumes a US layout in Windows and Caps Lock off.</p>
+<p><strong>Text is stored unencrypted.</strong> Anyone who presses the key, or reads the keyboard with an app like this, can get it.</p>`;
+}
+function foot() {
+  const s = slot(); let t = '';
+  if (view === 'keys' && kind(s) === 'macro' && s.macro) try { const o = compile(s.macro); t = `${bodyOf(o).length} bytes, runs ${(duration(o) / 1000).toFixed(1)} s. `; } catch (e) { t = e.message + ' '; }
+  $('size').textContent = busy ? $('size').textContent : t + `${kb.free().length * (kb.info.size - 2)} bytes free for macros.`;
+  $('save').textContent = `Save to M${P}`; $('save').disabled = busy || !prof().dirty; $('revert').disabled = busy || !prof().dirty;
+}
+function memory() {
+  const used = kb.used(), blocks = [...kb.sectors], d = kb.sectors.get(block);
+  const what = s => s === 0 ? ['u', 'Directory'] : s < 4 ? ['u', `Profile M${s}`] : used.has(s) ? ['u', 'Macros'] : isBlank(kb.sectors.get(s)) ? ['', 'Free'] : ['o', 'Old macro'];
+  const lines = []; for (let o = 0; o < d.length; o += 16) lines.push(o.toString(16).padStart(2, '0').toUpperCase() + '  ' + [...d.slice(o, o + 16)].map((x, j) => { const a = o + j, h = hex([x]); return block > 0 && block < 4 ? (a >= 0x20 && a < 0x40 || a >= 0x60 && a < 0xA0) ? `<i>${h}</i>` : a >= 0xD0 && a < 0xFC ? `<u>${h}</u>` : h : h; }).join(' '));
+  const old = kb.leftovers().length;
+  $('memory').innerHTML = `<h2>Memory map</h2><p>${blocks.length} blocks of ${kb.info.size} bytes. Each ends in a two-byte checksum.</p>
+<div class="blocks">${blocks.map(([s]) => { const [c, n] = what(s); return `<button class="${c}" data-block="${s}" aria-pressed="${s === block}"><b>${s.toString(16).toUpperCase()}</b>${n}</button>`; }).join('')}</div>
+<h3>Block ${block.toString(16).toUpperCase()}: ${what(block)[1]}</h3>${block > 0 && block < 4 ? '<p class="soft">Blue is key actions. Orange is lighting, which this app never changes.</p>' : ''}<div class="scroll"><pre>${lines.join('\n')}</pre></div>
+<h3>Backup</h3><p>A backup holds every block, so it holds your macro text too. Keep it private.</p><div class="row"><button data-m="backup">Download backup</button><button data-m="restore">Restore a backup</button><input type="file" id="file" accept=".json" hidden></div>
+<h3>Old macros</h3><p>${old ? `${old} block${old > 1 ? 's hold' : ' holds'} macros no key uses now. Their text can still be read.` : 'No old macro text is left on the keyboard.'}</p><div class="row"><button data-m="wipe" ${old ? '' : 'disabled'}>Erase old macros</button></div>
+<h3>Layout of a profile block</h3><table><tr><th>Bytes</th><th>Holds</th></tr><tr><td>00</td><td>Report interval in ms</td></tr><tr><td>1C to 1F</td><td>Seconds until dim, then off</td></tr><tr><td>20 to 5F</td><td>Key actions, 4 bytes each: G keys first, then M1 to M3</td></tr><tr><td>60 to 9F</td><td>The same keys with G-Shift held</td></tr><tr><td>A0 to CF</td><td>Profile name</td></tr><tr><td>D0 to FB</td><td>Four lighting records: logo, keys, and dimmed copies</td></tr><tr><td>Last 2</td><td>CRC-16 CCITT</td></tr></table>
+<h3>Key actions and macro steps</h3><table><tr><th>Bytes</th><th>Meaning</th></tr>${[['80 01 bb bb', 'Mouse button'], ['80 02 mm kk', 'Key with modifiers'], ['80 03 cc cc', 'Media key'], ['90 0B 00 00', 'G-Shift'], ['90 0D FF nn', 'Switch to profile nn'], ['00 ss oo oo', 'Macro in block ss at offset oo'], ['43 / 44 mm kk', 'Macro: key down / up'], ['40 tt tt', 'Macro: wait, in ms'], ['41 / 42 bb bb', 'Macro: mouse button down / up'], ['45 / 46 cc cc', 'Macro: media key down / up'], ['60 00 ss oo oo', 'Macro: go on in block ss'], ['01 / 02', 'Macro: wait for release / repeat while held'], ['FF', 'Macro: end']].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`;
+}
+
+// ---- Actions ----
+const TAP = u => ({ t: 'tap', m: 0, u });
+const NEW = { text: () => ({ t: 'text', v: '' }), tab: () => TAP(0x2B), enter: () => TAP(0x28), tap: () => TAP(4), pause: () => ({ t: 'pause', ms: 250 }), down: () => ({ t: 'down', m: 1, u: 0 }), up: () => ({ t: 'up', m: 1, u: 0 }), click: () => ({ t: 'click', bit: 0 }), wheel: () => ({ t: 'wheel', n: -1 }), media: () => ({ t: 'media', u: 0xCD }), release: () => ({ t: 'release' }) };
+const show = s => (shown.add(s), s);
+const twoFields = (a = '', b = '') => ({ b: null, macro: { steps: [show({ t: 'text', v: a }), TAP(0x2B), { t: 'text', v: b }, TAP(0x28)], hold: 50, gap: 50, mode: 'once' } });
+const B = (...x) => ({ b: Uint8Array.from(x) });
+const DEFAULTS = { macro: () => twoFields(), key: () => B(0x80, 2, 1, 6), media: () => B(0x80, 3, 0, 0xCD), mouse: () => B(0x80, 1, 0, 1), special: () => B(0x90, 0x0B, 0, 0), off: () => B(0x80, 0, 0, 0) };
+function ask(title, text, buttons) {
+  $('askh').textContent = title; $('askp').textContent = text; $('askb').replaceChildren(); $('ask').returnValue = '';
+  return new Promise(r => { buttons.forEach(([v, n, main]) => { const b = document.createElement('button'); b.textContent = n; if (main) b.className = 'main'; b.onclick = () => $('ask').close(v); $('askb').append(b); }); $('ask').onclose = () => r($('ask').returnValue); $('ask').showModal(); });
+}
+async function work(f) {
+  if (busy) return; busy = true; $('prog').hidden = false; document.querySelectorAll('main button,main input,main select').forEach(e => e.disabled = true); foot();
+  const progress = (x, t) => { $('prog').value = x; if (t) $('size').textContent = t; };
+  try { const m = await f(progress); say(m); } catch (e) { say(e.message, true); }
+  busy = false; $('prog').hidden = true; document.querySelectorAll('main button,main input,main select').forEach(e => e.disabled = false); draw();
+}
+function download() {
+  if (saver) { saver.save({ filename: 'g915-backup.json', data: JSON.stringify(kb.backup(), null, 1) }).then(() => say('Backup downloaded. It holds your macro text, so keep it private.'), () => say('The backup was not downloaded.', true)); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(kb.backup(), null, 1)], { type: 'application/json' }));
+  a.download = `g915-backup-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); backedUp = true;
+}
+async function attach(list, isDemo) {
+  const h = new Hidpp(list); if (!h.out) throw new Error('That entry has no Logitech control channel. Connect again and pick the other entry for the keyboard.');
+  const k = new Keyboard(h); say('Reading the keyboard. This can take a few seconds.');
+  try { await k.open(x => say(`Reading the keyboard: ${Math.round(x * 100)}%`)); } catch (e) { h.close(); throw e; }
+  kb = k; devices = list; demo = isDemo; P = k.running >= 1 && k.running <= 3 ? k.running : 1; K = 0; L = 'base'; view = 'keys'; block = 1; backedUp = isDemo;
+  h.onevent = (f, fn, p) => { if (f === h.features[0x8100] && fn === 0 && !busy && p[1] >= 1 && p[1] <= 3 && !p[0]) kb.running = p[1]; };
+}
+function hostNote() {
+  if (kb.onboard) return say(kb.isReady(P) ? '' : 'This keyboard has no saved profiles yet. The first save sets them up from the factory ones.');
+  say('Another program controls the keyboard, probably G HUB. Quit it, then: ', true);
+  const b = document.createElement('button'); b.textContent = 'Use onboard memory'; b.onclick = () => work(async () => { await kb.takeBack(); if (!kb.onboard) throw new Error('The keyboard is still under the control of another program.'); await kb.readAll(() => {}); kb.load(); return 'The keyboard runs its own memory again.'; }); $('note').append(b);
+}
+async function connect(list) {
+  $('connect').disabled = $('demo').disabled = true;
+  try { for (const d of list) if (!d.opened) await d.open(); await attach(list, false); draw(); hostNote(); }
+  catch (e) { for (const d of list) d.close?.().catch(() => {}); say(e.message, true); }
+  $('connect').disabled = !canHid; $('demo').disabled = false;
+}
+$('connect').onclick = async () => {
+  let picked; try { picked = await navigator.hid.requestDevice({ filters: [{ vendorId: 0x46D, usagePage: 0xFF00 }, { vendorId: 0x46D, usagePage: 0xFF43 }] }); } catch (e) { return say(e.message, true); }
+  if (picked.length) connect(picked); else say('No keyboard picked. If the list was empty, check the cable or receiver.');
+};
+$('demo').onclick = async () => {
+  try { await attach([new FakeDevice()], true); kb.profiles[0].base[0] = twoFields('allen.sample', 'example-text'); await kb.save(1); say(''); draw(); } catch (e) { say(e.message, true); }
+};
+$('off').onclick = async () => {
+  if (kb.profiles.some(p => p.dirty) && await ask('Disconnect without saving?', 'Your changes are not on the keyboard yet.', [['yes', 'Disconnect'], ['', 'Stay connected', true]]) !== 'yes') return;
+  drop(''); };
+function drop(t) { kb.h.close(); devices.forEach(d => d.close().catch(() => {})); kb = null; say(t, !!t); draw(); }
+navigator.hid?.addEventListener('disconnect', e => { if (kb && devices.includes(e.device)) drop('The keyboard was disconnected. Changes you had not saved are lost.'); });
+
+$('nav').onclick = e => { const v = e.target.dataset.view; if (v && !busy) { view = v; draw(); } };
+$('ms').onclick = e => { const p = +e.target.dataset.p; if (p) { P = p; draw(); hostNote(); } };
+$('caps').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { K = +b.dataset.k; draw(); } };
+$('layer').onclick = e => { if (e.target.dataset.l) { L = e.target.dataset.l; draw(); } };
+$('edit').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; const s = slot(), i = +b.dataset.i, steps = s.macro?.steps;
+  if (b.dataset.kind) { if (b.dataset.kind !== kind(s)) set(DEFAULTS[b.dataset.kind]()); }
+  else if (b.dataset.add) { steps.push(b.dataset.add === 'text' ? show(NEW.text()) : NEW[b.dataset.add]()); touch(); }
+  else switch (b.dataset.a) {
+    case 'factory': set(kb.factory(P, L, K)); break;
+    case 'show': shown.has(steps[i]) ? shown.delete(steps[i]) : shown.add(steps[i]); break;
+    case 'del': steps.splice(i, 1); touch(); break;
+    case 'up': steps.splice(i - 1, 0, steps.splice(i, 1)[0]); touch(); break;
+    case 'dn': steps.splice(i + 1, 0, steps.splice(i, 1)[0]); touch(); break;
+    case 'catch': return grab(b, i);
+    default: return;
+  }
+  draw();
+};
+// Reads the next key press, with its modifiers. A modifier pressed and let go alone counts too.
+function grab(b, i) {
+  b.textContent = 'Press the keys now'; let mods = 0;
+  const M = { Control: 1, Shift: 2, Alt: 4, Meta: 8 };
+  const end = (m, u) => { removeEventListener('keydown', down, true); removeEventListener('keyup', up, true); if (m !== undefined) putKey(i, m, u); draw(); };
+  const down = e => { e.preventDefault(); e.stopPropagation(); if (M[e.key]) { mods |= M[e.key]; return; } if (CODE[e.code] === undefined) return end(); end(e.ctrlKey * 1 | e.shiftKey * 2 | e.altKey * 4 | e.metaKey * 8, CODE[e.code]); };
+  const up = e => { e.preventDefault(); if (M[e.key] && mods) end(mods, 0); };
+  addEventListener('keydown', down, true); addEventListener('keyup', up, true); b.onblur = () => end();
+}
+function putKey(i, m, u) { if (i < 0) set(B(0x80, 2, m, u)); else { Object.assign(slot().macro.steps[i], { m, u }); touch(); } }
+$('edit').oninput = e => {
+  const x = e.target, f = x.dataset.f, i = +x.dataset.i, s = slot(), st = s.macro?.steps[i];
+  if (x.id === 'more') { if (x.value) { s.macro.steps.push(NEW[x.value]()); touch(); draw(); } return; }
+  const num = (lo, hi) => Math.max(lo, Math.min(hi, Math.round(+x.value) || 0));
+  switch (f) {
+    case 'v': st.v = x.value; { const bad = untypable(st.v); x.setCustomValidity(bad.length ? `Can't type ${bad.join(' ')}` : ''); } touch(); break;
+    case 'u': putKey(i, i < 0 ? s.b[2] : st.m, +x.value); break;
+    case 'm': { const m = i < 0 ? s.b[2] : st.m, v = +x.value; putKey(i, x.checked ? m | v : m & ~v, i < 0 ? s.b[3] : st.u); break; }
+    case 'ms': st.ms = num(1, 60000); touch(); break;
+    case 'n': st.n = num(-100, 100); touch(); break;
+    case 'bit': st.bit = +x.value; touch(); break;
+    case 'mu': st.u = +x.value; touch(); break;
+    case 'mode': s.macro.mode = x.value; touch(); break;
+    case 'hold': case 'gap': s.macro[f] = num(0, 1000); touch(); break;
+    case 'media': set(B(0x80, 3, ...w16(+x.value))); break;
+    case 'mouse': set(B(0x80, 1, ...w16(+x.value))); break;
+    case 'special': set(x.value === 'g' ? B(0x90, 0x0B, 0, 0) : B(0x90, 0x0D, 0xFF, +x.value)); break;
+    default: return;
+  }
+  caps(); foot();
+};
+$('save').onclick = async () => {
+  for (const s of [...prof().base, ...prof().shift]) if (!s.b) {
+    if (s.macro.steps.some(x => x.t === 'text' && !x.v)) return say('A text step is empty. Fill it in or remove it.', true);
+    try { compile(s.macro); } catch (e) { return say(e.message, true); }
+  }
+  if (!backedUp) {
+    const a = await ask('Back up the keyboard first?', 'This is the first save since you connected. A backup lets you put the keyboard back as it is now.', [['backup', 'Download backup and save', true], ['go', 'Save without backup'], ['', 'Cancel']]);
+    if (!a) return; if (a === 'backup') download(); else backedUp = true;
+  }
+  work(async pr => { const p = P; await kb.save(p, pr); const old = kb.leftovers().length; return `Saved to M${p} and read back without errors.` + (kb.running === p ? '' : ` Press M${p} on the keyboard to use it.`) + (old ? ' The old macro text is still in memory. You can erase it under Memory and backup.' : ''); });
+};
+$('revert').onclick = () => { const keep = kb.profiles; kb.load(); kb.profiles = kb.profiles.map(x => x.p === P ? x : keep[x.p - 1]); say(''); draw(); };
+$('memory').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.block) { block = +b.dataset.block; return memory(); }
+  if (b.dataset.m === 'backup') { if (!saver) say('Backup downloaded. It holds your macro text, so keep it private.'); download(); }
+  if (b.dataset.m === 'restore') $('file').click();
+  if (b.dataset.m === 'wipe') work(async pr => { if (kb.profiles.some(p => p.dirty)) throw new Error('Save or undo your key changes first.'); const n = await kb.wipe(pr); return `Erased ${n} block${n === 1 ? '' : 's'} of old macros.`; });
+};
+$('memory').onchange = async e => {
+  if (e.target.id !== 'file' || !e.target.files[0]) return;
+  let j; try { j = JSON.parse(await e.target.files[0].text()); } catch { return say('That file is not a backup from this app.', true); }
+  if (await ask('Restore this backup?', 'It replaces all three profiles and their macros on the keyboard.', [['yes', 'Restore backup', true], ['', 'Cancel']]) === 'yes') work(async pr => `Backup restored. ${await kb.restore(j, pr)} blocks changed.`);
+};
+addEventListener('beforeunload', e => { if (kb && !demo && (busy || kb.profiles.some(p => p.dirty))) e.preventDefault(); });
+
+// ---- Test boxes ----
+const pads = [$('pad1'), $('pad2')]; let first = 0;
+pads.forEach(p => { p.oninput = () => first ||= performance.now(); p.onkeydown = e => { first ||= performance.now(); if (e.key === 'Enter') { $('padmsg').textContent = `Enter received, ${((performance.now() - first) / 1000).toFixed(1)} s after the first key.`; first = 0; } }; });
+$('clear').onclick = () => { playing++; pads.forEach(p => p.value = ''); first = 0; $('padmsg').textContent = ''; $('pad1').focus(); };
+$('play').onclick = async () => {
+  let ops; try { ops = compile(slot().macro); } catch (e) { return $('padmsg').textContent = e.message; }
+  const me = ++playing; let at = 0, t = 0; pads.forEach(p => p.value = ''); $('padmsg').textContent = 'Playing';
+  const start = performance.now();
+  for (const o of ops) {
+    if (me !== playing) return;
+    if (o[0] === 0x40) { t += o[1] << 8 | o[2]; await sleep(Math.max(0, start + t - performance.now())); }
+    else if (o[0] === 0x43) { const c = TYPED[o[1] << 8 | o[2]]; if (c) pads[at].value += c; else if (o[2] === 0x2B) at = 1 - at; else if (o[2] === 0x28) $('padmsg').textContent = `Enter pressed after ${(t / 1000).toFixed(1)} s.`; }
+  }
+  if ($('padmsg').textContent === 'Playing') $('padmsg').textContent = `Done in ${(t / 1000).toFixed(1)} s.`;
+};
+$('art').innerHTML = '<div class="ms"><button tabindex="-1" aria-pressed="true">M1</button><button tabindex="-1">M2</button><button tabindex="-1">M3</button></div>' + [['G1', 'Text, Tab, text, Enter'], ['G2', 'Ctrl + C'], ['G3', 'Mute'], ['G4', 'Win + Shift + S'], ['G5', 'G-Shift']].map(([a, b]) => `<div class="cap"><b>${a}</b><span>${b}</span></div>`).join('');
+// A hosted page may be barred from USB devices. Then it offers the file, which is not.
+const policy = document.permissionsPolicy || document.featurePolicy, canHid = !!navigator.hid && (!policy || policy.allowsFeature('hid'));
+let saver = null;
+if (!canHid) {
+  $('connect').disabled = true; $('connect').hidden = true; $('nohid').hidden = false;
+  $('why').textContent = window.claude ? "This hosted page can't reach USB devices. To program the keyboard, download the editor on the computer it is connected to, then open the file in Chrome or Edge. The demo works here." : "This browser can't reach the keyboard. Open this file in Chrome or Edge on a computer. The demo works here.";
+}
+window.claude?.use?.('downloads').then(d => { saver = d; $('get').hidden = !d || canHid; }).catch(() => {});
+$('get').onclick = async () => {
+  try { const f = await fetch('g915-onboard-editor.txt'); if (!f.ok) throw new Error('missing'); await saver.save({ filename: 'g915-onboard-editor.html', data: await f.text() }); say('Open the downloaded file in Chrome or Edge.'); }
+  catch (e) { say('The download did not finish. Try again, and accept the prompt.', true); }
+};
+window.app = { connect, get kb() { return kb; } };
+}
+</script></body></html>
